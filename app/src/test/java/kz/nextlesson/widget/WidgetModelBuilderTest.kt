@@ -83,7 +83,7 @@ class WidgetModelBuilderTest {
         val evening = Lesson(mon, 7, "Физика", id = "f", subjectKey = "phys")
         val c = card(WidgetModelBuilder.build(true, listOf(math(), evening), okSnap, at(19, 0)))
         assertEquals("Расписание устарело", c.banner)
-        val fresh = card(WidgetModelBuilder.build(true, listOf(math()), okSnap, at(15, 0)))
+        val fresh = card(WidgetModelBuilder.build(true, listOf(math(), evening), okSnap, at(15, 0)))
         assertNull(fresh.banner)
     }
 
