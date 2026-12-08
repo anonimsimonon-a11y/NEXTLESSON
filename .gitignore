@@ -4,6 +4,7 @@ local.properties
 .idea/
 *.iml
 *.keystore
+!app/debug.keystore
 *.jks
 captures/
 .DS_Store

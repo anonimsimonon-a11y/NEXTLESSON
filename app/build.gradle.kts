@@ -18,6 +18,17 @@ android {
         versionName = "0.1.0"
     }
 
+    // Фиксированный отладочный ключ: каждая сборка в Actions подписывается одним и тем же ключом,
+    // поэтому новую версию можно ставить поверх старой без конфликта пакетов.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -217,12 +217,27 @@ class DiagnosticActivity : ComponentActivity() {
     }
 
     private fun clearSession() {
-        CookieManager.getInstance().removeAllCookies(null)
-        CookieManager.getInstance().flush()
+        val w = webView ?: return
+        // Полная очистка: куки, хранилище страницы, кэш, история. Затем чистая страница входа.
+        w.evaluateJavascript(
+            "try{localStorage.clear();sessionStorage.clear();" +
+                "if(indexedDB&&indexedDB.databases){indexedDB.databases().then(function(l){l.forEach(function(d){indexedDB.deleteDatabase(d.name)})})}}catch(e){}",
+            null,
+        )
         WebStorage.getInstance().deleteAllData()
-        webView?.clearCache(true)
-        webView?.loadUrl(START_URL)
-        Toast.makeText(this, "Сессия очищена", Toast.LENGTH_SHORT).show()
+        w.clearCache(true)
+        w.clearHistory()
+        w.clearFormData()
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+            main.post {
+                seen.clear()
+                entries.clear()
+                w.loadUrl("about:blank")
+                w.loadUrl(START_URL)
+                Toast.makeText(this, "Сессия очищена. Войдите заново", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onDestroy() {
