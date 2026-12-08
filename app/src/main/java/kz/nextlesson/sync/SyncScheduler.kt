@@ -39,6 +39,14 @@ object SyncScheduler {
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, request)
     }
 
+    /** Через 2 минуты после начала синхронизации перерисовывает виджет, даже если она не завершилась. */
+    fun scheduleSyncingExpiry(context: Context) {
+        val request = OneTimeWorkRequestBuilder<RenderWorker>()
+            .setInitialDelay(125, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("nl_render_expiry", ExistingWorkPolicy.REPLACE, request)
+    }
+
     /** Планирует перерисовку виджета на ближайшую смену урока (без сети, из кэша). */
     suspend fun scheduleBoundary(context: Context) {
         val lessons = SyncRepository(context).lessons()

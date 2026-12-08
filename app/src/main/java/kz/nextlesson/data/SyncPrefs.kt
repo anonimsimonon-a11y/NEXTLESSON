@@ -19,6 +19,7 @@ object SyncPrefs {
     private val LAST_OK = longPreferencesKey("last_ok_ms")
     private val STATUS = stringPreferencesKey("status")
     private val SYNC_SINCE = longPreferencesKey("sync_since_ms")
+    private val DETAIL = stringPreferencesKey("detail")
 
     /** Если синхронизация «висит» дольше этого времени, считаем, что она не идёт. */
     private const val SYNC_TIMEOUT_MS = 120_000L
@@ -37,8 +38,15 @@ object SyncPrefs {
         context.stateStore.edit { it[SYNC_SINCE] = System.currentTimeMillis() }
     }
 
-    suspend fun recordResult(context: Context, status: SyncStatus) {
+    /** Короткая техническая строка о последней синхронизации (без токенов и личных данных). */
+    suspend fun debugLine(context: Context): String {
+        val p = context.stateStore.data.first()
+        return "статус=${p[STATUS] ?: "NEVER"}; ${p[DETAIL] ?: "нет данных"}"
+    }
+
+    suspend fun recordResult(context: Context, status: SyncStatus, detail: String? = null) {
         context.stateStore.edit {
+            if (detail != null) it[DETAIL] = detail
             it[STATUS] = status.name
             it[SYNC_SINCE] = 0L
             if (status == SyncStatus.OK) it[LAST_OK] = System.currentTimeMillis()

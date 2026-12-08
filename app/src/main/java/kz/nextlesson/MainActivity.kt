@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kz.nextlesson.data.SyncPrefs
 import kz.nextlesson.data.SyncRepository
 import kz.nextlesson.diag.DiagnosticActivity
 import kz.nextlesson.sync.SyncScheduler
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var repo: SyncRepository
     private var model by mutableStateOf<WidgetModel?>(null)
     private var busy by mutableStateOf(false)
+    private var debug by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
             Home(
                 model = model,
                 busy = busy,
+                debug = debug,
                 connected = repo.hasSession(),
                 onLogin = { startActivity(Intent(this, LoginActivity::class.java)) },
                 onSync = { sync() },
@@ -70,6 +73,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Сначала мгновенно показываем сохранённые данные, затем обновляем.
             model = WidgetDataSource.load(this@MainActivity)
+            refreshDebug()
             if (repo.hasSession()) {
                 SyncScheduler.ensurePeriodic(this@MainActivity)
                 sync()
@@ -84,12 +88,17 @@ class MainActivity : ComponentActivity() {
             try {
                 repo.sync()
                 model = WidgetDataSource.load(this@MainActivity)
+                refreshDebug()
                 NextLessonWidget().updateAll(this@MainActivity)
                 SyncScheduler.scheduleBoundary(this@MainActivity)
             } finally {
                 busy = false
             }
         }
+    }
+
+    private suspend fun refreshDebug() {
+        debug = SyncPrefs.debugLine(this) + "; в кэше уроков=" + repo.lessons().size
     }
 
     private fun logout() {
@@ -105,6 +114,7 @@ class MainActivity : ComponentActivity() {
 private fun Home(
     model: WidgetModel?,
     busy: Boolean,
+    debug: String,
     connected: Boolean,
     onLogin: () -> Unit,
     onSync: () -> Unit,
@@ -162,6 +172,7 @@ private fun Home(
                 Text("Выйти из аккаунта")
             }
         }
+        if (debug.isNotEmpty()) Text("Синхронизация: $debug", color = Secondary, fontSize = 11.sp)
         Text(
             "Виджет: долгое нажатие на рабочем столе → Виджеты → NextLesson.",
             color = Secondary,

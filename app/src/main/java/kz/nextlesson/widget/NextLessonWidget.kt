@@ -69,8 +69,33 @@ class NextLessonWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val model = WidgetDataSource.load(context)
+        val model = try {
+            WidgetDataSource.load(context)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            WidgetModel.Message(
+                "Ошибка загрузки данных",
+                "${e.javaClass.simpleName}: ${e.message?.take(80)}",
+                null,
+            )
+        }
         provideContent { GlanceTheme { WidgetContent(model) } }
+    }
+
+    /** Если отрисовка упала, показываем причину прямо на виджете, а не молча остаёмся со старым видом. */
+    override suspend fun onCompositionError(
+        context: Context,
+        glanceId: GlanceId,
+        appWidgetId: Int,
+        throwable: Throwable,
+    ) {
+        val views = android.widget.RemoteViews(context.packageName, R.layout.widget_error)
+        views.setTextViewText(
+            R.id.widget_error_text,
+            "Ошибка виджета: ${throwable.javaClass.simpleName}: ${throwable.message?.take(120)}",
+        )
+        android.appwidget.AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, views)
     }
 }
 
