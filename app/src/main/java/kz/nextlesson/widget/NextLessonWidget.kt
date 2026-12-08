@@ -84,7 +84,7 @@ class NextLessonWidget : GlanceAppWidget() {
     }
 
     /** Если отрисовка упала, показываем причину прямо на виджете, а не молча остаёмся со старым видом. */
-    override suspend fun onCompositionError(
+    override fun onCompositionError(
         context: Context,
         glanceId: GlanceId,
         appWidgetId: Int,
