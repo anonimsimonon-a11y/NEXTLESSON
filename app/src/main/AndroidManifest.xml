@@ -23,6 +23,11 @@
         </activity>
 
         <activity
+            android:name=".ui.LoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.NextLesson" />
+
+        <activity
             android:name=".diag.DiagnosticActivity"
             android:exported="false"
             android:theme="@style/Theme.NextLesson" />

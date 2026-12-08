@@ -7,6 +7,8 @@ import java.time.LocalTime
 data class Homework(
     val text: String,
     val links: List<String> = emptyList(),
+    val hasFiles: Boolean = false,
+    val hasBooks: Boolean = false,
 )
 
 /**
@@ -22,6 +24,14 @@ data class Lesson(
     val end: LocalTime? = null,
     val cancelled: Boolean = false,
     val homework: Homework? = null,
+    /** Идентификатор урока в BilimClass (scheduleUuid) и ссылка на предыдущий урок этого предмета. */
+    val id: String? = null,
+    val prevId: String? = null,
+    val subjectKey: String? = null,
+    val teacher: String? = null,
+    val theme: String? = null,
+    /** regular / sor / soch. */
+    val type: String? = null,
 )
 
 /** Урок с окончательно определённым временем. */
