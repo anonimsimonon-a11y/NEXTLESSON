@@ -55,7 +55,7 @@ class WidgetModelBuilderTest {
     @Test fun `after last lesson shows next school day with date`() {
         val next = Lesson(tue, 1, "Физика", id = "f", subjectKey = "phys")
         val c = card(WidgetModelBuilder.build(true, listOf(math(), next), okSnap, at(20, 0)))
-        assertEquals("NEXT LESSON · 08.12", c.label)
+        assertEquals("NEXT LESSON · вт 08.12", c.label)
         assertEquals("Физика", c.subject)
     }
 

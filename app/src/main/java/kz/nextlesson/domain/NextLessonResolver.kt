@@ -6,7 +6,11 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 object NextLessonResolver {
-    val ZONE: ZoneId = ZoneId.of("Asia/Almaty")
+    /**
+     * Школьное время: GMT+5 (Казахстан, без перехода на летнее время).
+     * Фиксированное смещение не зависит от базы часовых поясов телефона и от выбранного там пояса.
+     */
+    val ZONE: ZoneId = java.time.ZoneOffset.ofHours(5)
 
     /** Сколько дней вперёд искать ближайший учебный день. */
     private const val LOOKAHEAD_DAYS = 14L

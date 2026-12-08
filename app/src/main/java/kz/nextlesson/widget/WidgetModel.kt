@@ -43,6 +43,8 @@ sealed interface WidgetModel {
 object WidgetModelBuilder {
     private val HM = DateTimeFormatter.ofPattern("HH:mm")
     private val DM = DateTimeFormatter.ofPattern("dd.MM")
+    private val WEEKDAYS = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")
+    private fun weekdayShort(d: java.time.LocalDate) = WEEKDAYS[d.dayOfWeek.value - 1]
     private val DMHM = DateTimeFormatter.ofPattern("dd.MM HH:mm")
     private val STALE_AFTER: Duration = Duration.ofHours(6)
     private const val SHORT_LIMIT = 200
@@ -74,7 +76,7 @@ object WidgetModelBuilder {
         val target: Pair<String, TimedLesson> = when (val s = NextLessonResolver.resolve(lessons, now)) {
             is LessonState.Current -> ("NOW · до " + s.lesson.end.format(HM)) to s.lesson
             is LessonState.Upcoming ->
-                (if (s.today) "NEXT LESSON" else "NEXT LESSON · " + s.lesson.lesson.date.format(DM)) to s.lesson
+                (if (s.today) "NEXT LESSON" else "NEXT LESSON · " + weekdayShort(s.lesson.lesson.date) + " " + s.lesson.lesson.date.format(DM)) to s.lesson
             LessonState.NoLessons ->
                 return WidgetModel.Message("Уроков нет", "В ближайшие недели занятий не найдено (каникулы?)", footer, banner)
         }

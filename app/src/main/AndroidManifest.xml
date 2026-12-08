@@ -44,5 +44,18 @@
                 android:resource="@xml/next_lesson_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".sync.SystemEventsReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="kz.nextlesson.action.RENDER" />
+            </intent-filter>
+        </receiver>
+
     </application>
 </manifest>

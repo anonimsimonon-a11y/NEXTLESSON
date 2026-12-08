@@ -57,6 +57,24 @@ object SyncScheduler {
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(RENDER, ExistingWorkPolicy.REPLACE, request)
+        scheduleAlarm(context, delayMs)
+    }
+
+    /**
+     * Запасной будильник на смену урока/полночь: WorkManager на HyperOS может откладываться,
+     * а будильник приходит надёжнее. Не требует спецразрешений (допустимо неточное срабатывание).
+     */
+    private fun scheduleAlarm(context: Context, delayMs: Long) {
+        try {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            val pi = android.app.PendingIntent.getBroadcast(
+                context, 1,
+                android.content.Intent(context, SystemEventsReceiver::class.java).setAction(SystemEventsReceiver.ACTION_RENDER),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, pi)
+        } catch (_: Exception) {
+        }
     }
 }
 

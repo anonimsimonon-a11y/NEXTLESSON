@@ -74,6 +74,21 @@ class NextLessonResolverTest {
         assertEquals(1, s.lesson.lesson.number)
     }
 
+    @Test fun `01_55 after midnight shows first lesson of the new day not yesterday`() {
+        val lessons = day(monday, 7) + day(tuesday, 7)
+        val s = NextLessonResolver.resolve(lessons, at(1, 55, tuesday))
+        assertTrue(s is LessonState.Upcoming)
+        s as LessonState.Upcoming
+        assertTrue(s.today)
+        assertEquals(tuesday, s.lesson.lesson.date)
+        assertEquals(1, numberOf(s))
+    }
+
+    @Test fun `school zone is GMT plus 5`() {
+        assertEquals(5 * 3600, NextLessonResolver.ZONE.rules.getOffset(java.time.Instant.parse("2026-12-09T00:00:00Z")).totalSeconds)
+        assertEquals(5 * 3600, NextLessonResolver.ZONE.rules.getOffset(java.time.Instant.parse("2026-07-09T00:00:00Z")).totalSeconds)
+    }
+
     @Test fun `after 19_55 shows next school day`() {
         val lessons = day(monday, 7) + day(tuesday, 6)
         val s = NextLessonResolver.resolve(lessons, at(19, 56))
