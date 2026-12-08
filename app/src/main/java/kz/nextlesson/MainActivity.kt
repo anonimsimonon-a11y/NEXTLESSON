@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,50 +26,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import kz.nextlesson.data.auth.TokenStore
-import kz.nextlesson.data.bilim.BilimClassException
-import kz.nextlesson.data.bilim.BilimClassService
-import kz.nextlesson.data.bilim.Jwt
-import kz.nextlesson.data.bilim.Session
+import kz.nextlesson.data.SyncRepository
 import kz.nextlesson.diag.DiagnosticActivity
-import kz.nextlesson.domain.Homework
-import kz.nextlesson.domain.HomeworkMatcher
-import kz.nextlesson.domain.HomeworkMode
-import kz.nextlesson.domain.LessonState
-import kz.nextlesson.domain.NextLessonResolver
-import kz.nextlesson.domain.TimedLesson
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import kz.nextlesson.sync.SyncScheduler
+import kz.nextlesson.ui.LoginActivity
+import kz.nextlesson.widget.NextLessonWidget
+import kz.nextlesson.widget.WidgetDataSource
+import kz.nextlesson.widget.WidgetModel
 
-private sealed interface Ui {
-    data object NoSession : Ui
-    data object Loading : Ui
-    data class Error(val text: String, val needLogin: Boolean) : Ui
-    data class Ready(
-        val state: LessonState,
-        val homework: Homework?,
-        val updatedAt: LocalDateTime,
-    ) : Ui
-}
+private val Bg = Color(0xFF111722)
+private val Surface = Color(0xFF202938)
+private val Accent = Color(0xFF4D91FF)
+private val Secondary = Color(0xFFA0AABA)
+private val Warning = Color(0xFFFFD166)
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var store: TokenStore
-    private val service = BilimClassService()
-    private var ui by mutableStateOf<Ui>(Ui.NoSession)
+    private lateinit var repo: SyncRepository
+    private var model by mutableStateOf<WidgetModel?>(null)
+    private var busy by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = TokenStore(this)
+        repo = SyncRepository(this)
         setContent {
             Home(
-                ui = ui,
-                onLogin = { startActivity(Intent(this, kz.nextlesson.ui.LoginActivity::class.java)) },
-                onRefresh = { refresh() },
-                onLogout = { store.clear(); ui = Ui.NoSession },
+                model = model,
+                busy = busy,
+                connected = repo.hasSession(),
+                onLogin = { startActivity(Intent(this, LoginActivity::class.java)) },
+                onSync = { sync() },
+                onLogout = { logout() },
                 onDiagnostics = { startActivity(Intent(this, DiagnosticActivity::class.java)) },
             )
         }
@@ -76,141 +67,120 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (store.load() == null) ui = Ui.NoSession else if (ui is Ui.NoSession) refresh()
+        lifecycleScope.launch {
+            // Сначала мгновенно показываем сохранённые данные, затем обновляем.
+            model = WidgetDataSource.load(this@MainActivity)
+            if (repo.hasSession()) {
+                SyncScheduler.ensurePeriodic(this@MainActivity)
+                sync()
+            }
+        }
     }
 
-    private fun refresh() {
-        val session: Session = store.load() ?: run { ui = Ui.NoSession; return }
-        if (Jwt.isExpired(session.accessToken, System.currentTimeMillis() / 1000)) {
-            ui = Ui.Error("Сессия истекла (токен BilimClass живёт 3 часа). Войдите снова.", needLogin = true)
-            return
-        }
-        ui = Ui.Loading
+    private fun sync() {
+        if (busy) return
+        busy = true
         lifecycleScope.launch {
-            ui = try {
-                val today = LocalDate.now(NextLessonResolver.ZONE)
-                // Текущая неделя и две следующие: хватает для выходных и коротких каникул.
-                val days = (0L..2L).flatMap { service.fetchWeek(session, today.plusWeeks(it)) }
-                val lessons = days.filterNot { it.isHoliday }.flatMap { it.lessons }
-                val state = NextLessonResolver.resolve(lessons, NextLessonResolver.nowAlmaty())
-                val target = when (state) {
-                    is LessonState.Current -> state.lesson
-                    is LessonState.Upcoming -> state.lesson
-                    LessonState.NoLessons -> null
-                }
-                val hw = target?.let {
-                    HomeworkMatcher.homeworkFor(it.lesson, lessons, HomeworkMode.ON_LESSON)
-                }
-                Ui.Ready(state, hw, NextLessonResolver.nowAlmaty())
-            } catch (e: BilimClassException) {
-                when (e.kind) {
-                    BilimClassException.Kind.AUTH_EXPIRED, BilimClassException.Kind.FORBIDDEN ->
-                        Ui.Error("Нужно войти снова: ${e.message}", needLogin = true)
-                    else -> Ui.Error(e.message ?: "Ошибка", needLogin = false)
-                }
-            } catch (e: Exception) {
-                Ui.Error("Неожиданная ошибка", needLogin = false)
+            try {
+                repo.sync()
+                model = WidgetDataSource.load(this@MainActivity)
+                NextLessonWidget().updateAll(this@MainActivity)
+                SyncScheduler.scheduleBoundary(this@MainActivity)
+            } finally {
+                busy = false
             }
+        }
+    }
+
+    private fun logout() {
+        lifecycleScope.launch {
+            repo.logout()
+            model = WidgetDataSource.load(this@MainActivity)
+            NextLessonWidget().updateAll(this@MainActivity)
         }
     }
 }
 
-private val HM = DateTimeFormatter.ofPattern("HH:mm")
-private val DM = DateTimeFormatter.ofPattern("dd.MM")
-
 @Composable
 private fun Home(
-    ui: Ui,
+    model: WidgetModel?,
+    busy: Boolean,
+    connected: Boolean,
     onLogin: () -> Unit,
-    onRefresh: () -> Unit,
+    onSync: () -> Unit,
     onLogout: () -> Unit,
     onDiagnostics: () -> Unit,
 ) {
-    val card = Color(0xFF202938)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF111722))
+            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("NEXT LESSON", color = Color(0xFF4D91FF), fontSize = 13.sp)
+        Text("NextLesson", color = Color.White, fontSize = 22.sp)
+        Text(
+            if (connected) "BilimClass: подключено" else "BilimClass: не подключено",
+            color = if (connected) Color(0xFF7BD88F) else Warning,
+            fontSize = 13.sp,
+        )
 
-        when (ui) {
-            Ui.NoSession -> {
-                Text("BilimClass не подключён", color = Color.White, fontSize = 22.sp)
-                Button(onClick = onLogin) { Text("Войти в BilimClass") }
+        when (model) {
+            null -> Text("Загрузка…", color = Secondary, fontSize = 16.sp)
+            is WidgetModel.LessonCard -> Card {
+                Text(model.label, color = Accent, fontSize = 12.sp)
+                Text(model.subject, color = Color.White, fontSize = 26.sp)
+                Text(model.time, color = Secondary, fontSize = 16.sp)
+                Text("HOMEWORK", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    model.homeworkFull,
+                    color = if (model.hasHomework) Color.White else Secondary,
+                    fontSize = 16.sp,
+                )
+                model.banner?.let { Text(it, color = Warning, fontSize = 12.sp) }
+                Text(model.footer, color = Secondary, fontSize = 12.sp)
             }
-            Ui.Loading -> Text("Загружаю расписание…", color = Color(0xFFA0AABA), fontSize = 16.sp)
-            is Ui.Error -> {
-                Text(ui.text, color = Color(0xFFFFD166), fontSize = 16.sp)
-                if (ui.needLogin) Button(onClick = onLogin) { Text("Войти снова") }
-                else Button(onClick = onRefresh) { Text("Повторить") }
+            is WidgetModel.Message -> Card {
+                Text(model.title, color = Color.White, fontSize = 20.sp)
+                Text(model.text, color = Secondary, fontSize = 15.sp)
+                model.banner?.let { Text(it, color = Warning, fontSize = 12.sp) }
+                model.footer?.let { Text(it, color = Secondary, fontSize = 12.sp) }
             }
-            is Ui.Ready -> LessonCard(ui, card)
         }
 
-        if (ui is Ui.Ready) {
-            Button(onClick = onRefresh, colors = ButtonDefaults.buttonColors(containerColor = card)) {
-                Text("Обновить")
+        if (!connected) {
+            Button(onClick = onLogin) { Text("Войти в BilimClass") }
+        } else {
+            Button(onClick = onSync, enabled = !busy) { Text(if (busy) "Синхронизация…" else "Обновить") }
+            Button(onClick = onLogin, colors = ButtonDefaults.buttonColors(containerColor = Surface)) {
+                Text("Войти заново")
             }
-        }
-        if (ui !is Ui.NoSession) {
-            Button(onClick = onLogout, colors = ButtonDefaults.buttonColors(containerColor = card)) {
+            Button(onClick = onLogout, colors = ButtonDefaults.buttonColors(containerColor = Surface)) {
                 Text("Выйти из аккаунта")
             }
         }
-        Button(onClick = onDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = card)) {
+        Text(
+            "Виджет: долгое нажатие на рабочем столе → Виджеты → NextLesson.",
+            color = Secondary,
+            fontSize = 12.sp,
+        )
+        Button(onClick = onDiagnostics, colors = ButtonDefaults.buttonColors(containerColor = Surface)) {
             Text("Диагностика BilimClass")
         }
     }
 }
 
 @Composable
-private fun LessonCard(ui: Ui.Ready, card: Color) {
-    val (label, lesson) = when (val s = ui.state) {
-        is LessonState.Current -> "Идёт сейчас" to s.lesson
-        is LessonState.Upcoming ->
-            (if (s.today) "Следующий урок" else "Ближайший учебный день: " + s.lesson.lesson.date.format(DM)) to s.lesson
-        LessonState.NoLessons -> {
-            Text(
-                "Уроков в ближайшие недели не найдено (возможно, каникулы).",
-                color = Color.White,
-                fontSize = 18.sp,
-            )
-            return
-        }
-    }
-    lesson as TimedLesson
+private fun Card(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(card, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(Surface, RoundedCornerShape(20.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(label, color = Color(0xFFA0AABA), fontSize = 13.sp)
-        Text(lesson.lesson.subject, color = Color.White, fontSize = 26.sp)
-        val room = lesson.lesson.room?.let { " · Кабинет $it" } ?: ""
-        Text(
-            "${lesson.start.format(HM)}–${lesson.end.format(HM)}$room",
-            color = Color(0xFFA0AABA),
-            fontSize = 16.sp,
-        )
-        Text("HOMEWORK", color = Color(0xFF4D91FF), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-        val hw = ui.homework
-        Text(
-            when {
-                hw == null -> "ДЗ не задано"
-                hw.text.isNotBlank() -> hw.text
-                else -> "Задание во вложении (откройте BilimClass)"
-            },
-            color = Color.White,
-            fontSize = 16.sp,
-        )
-        Text("Обновлено ${ui.updatedAt.format(HM)}", color = Color(0xFFA0AABA), fontSize = 12.sp)
-    }
+        content = content,
+    )
 }
