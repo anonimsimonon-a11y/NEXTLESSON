@@ -133,7 +133,7 @@ object DiagScript {
     try {
       var a = new URL(u, location.href);
       if (!/bilimclass\.kz|bilimland|onlinemektep/.test(a.host)) return;
-      if (/\/translate/.test(a.pathname)) return;
+      if (/translate|cdn-cgi|system\/settings|config\/microservices|sendpulse|general-banners|guest\/article|client-app-survey|static-modal|scoring_mechanics|notification|user-info|related-children|education-years|group-list/.test(a.host + a.pathname)) return;
       B.record(JSON.stringify({
         m: m, u: pathOf(a), q: queryOf(a), s: status, h: hdrs, rb: reqBody,
         ct: ct, b: jsonShape(respText), a: authDesc(auth)
@@ -167,15 +167,17 @@ object DiagScript {
     return 'str(' + s.length + ')';
   }
 
-  var dumps = 0, timer = null;
+  var dumps = 0, timer = null, lastDump = '';
+  var SKIP = /^(_ym|spPopups|_ga|sbjs|_zero|gmtx|delaySettings|cf\.turnstile|_gid|_fbp)/;
   function dump() {
-    if (dumps++ > 12) return;
+    if (dumps++ > 40) return;
     var out = [];
     ['localStorage', 'sessionStorage'].forEach(function (n) {
       try {
         var st = window[n];
         for (var i = 0; i < st.length && i < 80; i++) {
           var key = st.key(i);
+          if (SKIP.test(key)) continue;
           out.push(n + ': ' + key.replace(/\d{3,}/g, '{n}') + ' = ' + describe(st.getItem(key)));
         }
       } catch (e) {}
@@ -183,12 +185,15 @@ object DiagScript {
     try {
       document.cookie.split(';').forEach(function (c) {
         var nm = c.split('=')[0].trim();
-        if (nm) out.push('cookie(js-visible): ' + nm + ' (len ' + (c.length - nm.length - 1) + ')');
+        if (nm && !SKIP.test(nm)) out.push('cookie(js-visible): ' + nm + ' (len ' + (c.length - nm.length - 1) + ')');
       });
     } catch (e) {}
+    var joined = out.join('\n  ');
+    if (joined === lastDump) return;
+    lastDump = joined;
     try {
       B.record(JSON.stringify({ m: 'STORAGE', u: location.host + location.pathname.replace(/\d{3,}/g, '{n}'),
-                                s: 0, x: out.join('\n  ') }));
+                                s: 0, x: joined || '(пусто)' }));
     } catch (e) {}
   }
   function scheduleDump() {
@@ -251,6 +256,34 @@ object DiagScript {
       });
     } catch (e) {}
     return XS.apply(this, arguments);
+  };
+
+  // --- поиск адреса обновления токена в публичном JS сайта (только строки-адреса) ---
+  window.__nlScan = function () {
+    try {
+      var srcs = [].slice.call(document.scripts).map(function (e) { return e.src; })
+        .filter(function (x) { try { return x && /bilimclass\.kz/.test(new URL(x).host); } catch (e) { return false; } })
+        .slice(0, 30);
+      var found = {}, snippets = [], left = srcs.length;
+      function mask(t) { return t.replace(/[A-Za-z0-9_\-]{24,}/g, '<long>'); }
+      function done() {
+        if (--left > 0) return;
+        var x = 'scripts: ' + srcs.length + '\n  strings:\n    ' + Object.keys(found).slice(0, 40).join('\n    ') +
+                '\n  snippets:\n    ' + snippets.slice(0, 5).join('\n    ---\n    ');
+        B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: x }));
+      }
+      if (!srcs.length) { B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: 'scripts: 0' })); return; }
+      srcs.forEach(function (src) {
+        var f = of || window.fetch;
+        f.call(window, src).then(function (r) { return r.text(); }).then(function (t) {
+          var re = /["'`]([^"'`\s]{0,100}refresh[^"'`\s]{0,100})["'`]/gi, m, n = 0;
+          while ((m = re.exec(t)) && n < 10) { found[mask(m[1])] = 1; n++; }
+          var i = t.search(/api\/v\d\/os\/[a-z\/-]*refresh/i);
+          if (i < 0) i = t.search(/refresh[-_]?token\s*[:=]/i);
+          if (i > -1 && snippets.length < 5) snippets.push(mask(t.substring(Math.max(0, i - 150), i + 250)).replace(/\s+/g, ' '));
+        }).catch(function () {}).then(done);
+      });
+    } catch (e) {}
   };
 
   setTimeout(dump, 3000);

@@ -90,7 +90,8 @@ class DiagnosticActivity : ComponentActivity() {
         sb.append("  content-type: ").append(o.optString("ct")).append('\n')
         sb.append("  response: ").append(o.opt("b")?.toString() ?: "").append('\n')
         val text = sb.toString()
-        return if (text.length > MAX_ENTRY_CHARS) text.take(MAX_ENTRY_CHARS) + "\n  ...(обрезано)\n" else text
+        val limit = if (o.optString("u").contains("/schedule")) SCHEDULE_CHARS else MAX_ENTRY_CHARS
+        return if (text.length > limit) text.take(limit) + "\n  ...(обрезано)\n" else text
     }
 
     private fun report(): String =
@@ -134,7 +135,7 @@ class DiagnosticActivity : ComponentActivity() {
                         modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
                     )
                     Text(
-                        "1) Нажмите «Выйти» и войдите заново. 2) Откройте расписание, затем соседнюю неделю. 3) Нажмите «Копировать» и отправьте отчёт в чат. " +
+                        "1) Нажмите «Выйти» и войдите заново. 2) Откройте расписание, затем соседнюю неделю. 3) Нажмите «Код», подождите 5 секунд. 4) «Копировать» и отправьте отчёт в чат. " +
                             "Записано запросов: ${entries.size}. Пароли, токены и значения в отчёт не попадают.",
                         color = Color(0xFFA0AABA),
                         fontSize = 13.sp,
@@ -144,12 +145,13 @@ class DiagnosticActivity : ComponentActivity() {
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202938))
                         Button(onClick = { copyReport() }, colors = colors) { Text("Копировать", fontSize = 13.sp) }
                         Button(onClick = { shareReport() }, colors = colors) { Text("Поделиться", fontSize = 13.sp) }
                         Button(onClick = { clearSession() }, colors = colors) { Text("Выйти", fontSize = 13.sp) }
+                        Button(onClick = { scanSite() }, colors = colors) { Text("Код", fontSize = 13.sp) }
                     }
                     AndroidView(
                         modifier = Modifier
@@ -209,6 +211,11 @@ class DiagnosticActivity : ComponentActivity() {
         startActivity(Intent.createChooser(i, "Отчёт диагностики"))
     }
 
+    private fun scanSite() {
+        webView?.evaluateJavascript("window.__nlScan && window.__nlScan()", null)
+        Toast.makeText(this, "Сканирование запущено, подождите пару секунд", Toast.LENGTH_SHORT).show()
+    }
+
     private fun clearSession() {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
@@ -227,6 +234,7 @@ class DiagnosticActivity : ComponentActivity() {
     private companion object {
         const val START_URL = "https://bilimclass.kz/login"
         const val MAX_ENTRIES = 300
-        const val MAX_ENTRY_CHARS = 7000
+        const val MAX_ENTRY_CHARS = 2500
+        const val SCHEDULE_CHARS = 12000
     }
 }
