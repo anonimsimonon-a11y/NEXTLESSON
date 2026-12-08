@@ -1,6 +1,7 @@
 package kz.nextlesson.widget
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -10,6 +11,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
@@ -25,6 +27,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -93,12 +96,13 @@ class RefreshCallback : ActionCallback {
 @Composable
 private fun WidgetContent(model: WidgetModel) {
     val tall = LocalSize.current.height >= 150.dp
+    val context = LocalContext.current
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ImageProvider(R.drawable.widget_bg))
             .padding(14.dp)
-            .clickable(actionStartActivity<MainActivity>()),
+            .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
     ) {
         when (model) {
             is WidgetModel.LessonCard -> LessonCardContent(model, tall)
@@ -125,7 +129,7 @@ private fun Header(label: String) {
 }
 
 @Composable
-private fun LessonCardContent(m: WidgetModel.LessonCard, tall: Boolean) {
+private fun ColumnScope.LessonCardContent(m: WidgetModel.LessonCard, tall: Boolean) {
     Header(m.label)
     Spacer(GlanceModifier.height(4.dp))
     Text(
@@ -159,7 +163,7 @@ private fun LessonCardContent(m: WidgetModel.LessonCard, tall: Boolean) {
 }
 
 @Composable
-private fun MessageContent(m: WidgetModel.Message) {
+private fun ColumnScope.MessageContent(m: WidgetModel.Message) {
     Header("NEXT LESSON")
     Spacer(GlanceModifier.height(6.dp))
     Text(
