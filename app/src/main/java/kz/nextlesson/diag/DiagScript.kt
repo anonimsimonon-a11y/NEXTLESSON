@@ -269,7 +269,7 @@ object DiagScript {
       function done() {
         if (--left > 0) return;
         var x = 'scripts: ' + srcs.length + '\n  strings:\n    ' + Object.keys(found).slice(0, 40).join('\n    ') +
-                '\n  snippets:\n    ' + snippets.slice(0, 5).join('\n    ---\n    ');
+                '\n  snippets:\n    ' + snippets.slice(0, 12).join('\n    ---\n    ');
         B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: x }));
       }
       if (!srcs.length) { B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: 'scripts: 0' })); return; }
@@ -281,6 +281,11 @@ object DiagScript {
           var i = t.search(/api\/v\d\/os\/[a-z\/-]*refresh/i);
           if (i < 0) i = t.search(/refresh[-_]?token\s*[:=]/i);
           if (i > -1 && snippets.length < 5) snippets.push(mask(t.substring(Math.max(0, i - 150), i + 250)).replace(/\s+/g, ' '));
+          // целевые фрагменты: откуда берутся базовые адреса и как вызывается обновление токена
+          [/uriTmp\s*[=:]/, /uriAuthTmp\s*[=:]/, /get uriTmp|get uriAuthTmp/, /url:this\.uriRefreshToken,/].forEach(function (rx, k) {
+            var j = t.search(rx);
+            if (j > -1 && snippets.length < 12) snippets.push('[T' + k + '] ' + mask(t.substring(Math.max(0, j - 200), j + 500)).replace(/\s+/g, ' '));
+          });
         }).catch(function () {}).then(done);
       });
     } catch (e) {}

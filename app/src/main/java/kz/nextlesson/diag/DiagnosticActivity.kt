@@ -90,7 +90,7 @@ class DiagnosticActivity : ComponentActivity() {
         sb.append("  content-type: ").append(o.optString("ct")).append('\n')
         sb.append("  response: ").append(o.opt("b")?.toString() ?: "").append('\n')
         val text = sb.toString()
-        val limit = if (o.optString("u").contains("/schedule")) SCHEDULE_CHARS else MAX_ENTRY_CHARS
+        val limit = when { o.optString("m") == "SCAN" -> 9000; o.optString("u").contains("/schedule") -> SCHEDULE_CHARS; else -> MAX_ENTRY_CHARS }
         return if (text.length > limit) text.take(limit) + "\n  ...(обрезано)\n" else text
     }
 
