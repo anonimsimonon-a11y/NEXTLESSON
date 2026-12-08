@@ -141,17 +141,20 @@ class DiagnosticActivity : ComponentActivity() {
                         fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
+                    val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202938))
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202938))
-                        Button(onClick = { copyReport() }, colors = colors) { Text("Копировать", fontSize = 13.sp) }
-                        Button(onClick = { shareReport() }, colors = colors) { Text("Поделиться", fontSize = 13.sp) }
-                        Button(onClick = { clearSession() }, colors = colors) { Text("Выйти", fontSize = 13.sp) }
-                        Button(onClick = { scanSite() }, colors = colors) { Text("Код", fontSize = 13.sp) }
+                        Button(onClick = { copyReport() }, colors = colors, modifier = Modifier.weight(1f)) { Text("Копировать", fontSize = 13.sp, maxLines = 1) }
+                        Button(onClick = { shareReport() }, colors = colors, modifier = Modifier.weight(1f)) { Text("Поделиться", fontSize = 13.sp, maxLines = 1) }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Button(onClick = { scanSite() }, colors = colors, modifier = Modifier.weight(1f)) { Text("Код", fontSize = 13.sp, maxLines = 1) }
+                        Button(onClick = { clearSession() }, colors = colors, modifier = Modifier.weight(1f)) { Text("Выйти", fontSize = 13.sp, maxLines = 1) }
                     }
                     AndroidView(
                         modifier = Modifier
