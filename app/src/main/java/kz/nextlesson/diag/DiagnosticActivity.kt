@@ -1,0 +1,222 @@
+package kz.nextlesson.diag
+
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+
+/**
+ * Экран диагностики. Пользователь сам входит на настоящей странице bilimclass.kz.
+ * Приложение не видит пароль и не сохраняет токены: запись содержит только структуру запросов/ответов.
+ */
+class DiagnosticActivity : ComponentActivity() {
+
+    private val entries = mutableStateListOf<String>()
+    private val seen = HashSet<String>()
+    private val main = Handler(Looper.getMainLooper())
+    private var webView: WebView? = null
+
+    inner class Bridge {
+        @JavascriptInterface
+        fun record(json: String) {
+            main.post { add(json) }
+        }
+    }
+
+    private fun add(json: String) {
+        try {
+            val o = JSONObject(json)
+            val key = o.optString("m") + " " + o.optString("u") + " " + o.optInt("s")
+            if (entries.size >= MAX_ENTRIES || !seen.add(key)) return
+            entries.add(format(o))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun format(o: JSONObject): String {
+        val sb = StringBuilder()
+        sb.append(o.optString("m")).append(' ').append(o.optString("u"))
+            .append(" -> ").append(o.optInt("s")).append('\n')
+        val h = o.optJSONArray("h")
+        if (h != null && h.length() > 0) sb.append("  req-headers: ").append(h.toString()).append('\n')
+        val rb = o.opt("rb")
+        if (rb != null && rb != JSONObject.NULL) sb.append("  req-body: ").append(rb.toString()).append('\n')
+        sb.append("  content-type: ").append(o.optString("ct")).append('\n')
+        sb.append("  response: ").append(o.opt("b")?.toString() ?: "").append('\n')
+        val text = sb.toString()
+        return if (text.length > MAX_ENTRY_CHARS) text.take(MAX_ENTRY_CHARS) + "\n  ...(обрезано)\n" else text
+    }
+
+    private fun report(): String =
+        "NextLesson diagnostics\n" + entries.joinToString("\n")
+
+    private fun isAllowedHost(host: String?): Boolean {
+        if (host == null) return false
+        return host == "bilimclass.kz" || host.endsWith(".bilimclass.kz") ||
+            host == "bilimland.kz" || host.endsWith(".bilimland.kz")
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    background = Color(0xFF111722),
+                    surface = Color(0xFF202938),
+                    primary = Color(0xFF4D91FF),
+                    onBackground = Color.White,
+                    onSurface = Color.White,
+                ),
+            ) {
+                BackHandler {
+                    val w = webView
+                    if (w != null && w.canGoBack()) w.goBack() else finish()
+                }
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF111722))
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) {
+                    Text(
+                        "Диагностика BilimClass",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
+                    )
+                    Text(
+                        "1) Войдите. 2) Откройте расписание и урок с ДЗ. 3) Нажмите «Копировать» и отправьте отчёт в чат. " +
+                            "Записано запросов: ${entries.size}. Пароли, токены и значения в отчёт не попадают.",
+                        color = Color(0xFFA0AABA),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202938))
+                        Button(onClick = { copyReport() }, colors = colors) { Text("Копировать", fontSize = 13.sp) }
+                        Button(onClick = { shareReport() }, colors = colors) { Text("Поделиться", fontSize = 13.sp) }
+                        Button(onClick = { clearSession() }, colors = colors) { Text("Выйти", fontSize = 13.sp) }
+                    }
+                    AndroidView(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        factory = { ctx -> createWebView(ctx) },
+                    )
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
+    private fun createWebView(ctx: android.content.Context): WebView {
+        val w = WebView(ctx)
+        webView = w
+        w.settings.javaScriptEnabled = true
+        w.settings.domStorageEnabled = true
+        w.addJavascriptInterface(Bridge(), DiagScript.BRIDGE_NAME)
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(w, DiagScript.SOURCE, setOf("*"))
+        }
+
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                // Мост доступен только страницам BilimClass: чужие адреса не открываем.
+                val host = request.url.host
+                if (request.url.scheme != "https" || !isAllowedHost(host)) {
+                    Toast.makeText(ctx, "Переход на $host заблокирован", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                // Запасной путь, если DOCUMENT_START_SCRIPT не поддерживается (скрипт идемпотентен).
+                view.evaluateJavascript(DiagScript.SOURCE, null)
+            }
+        }
+        w.loadUrl(START_URL)
+        return w
+    }
+
+    private fun copyReport() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("NextLesson diagnostics", report()))
+        Toast.makeText(this, "Скопировано: ${entries.size} запросов", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareReport() {
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, report())
+        }
+        startActivity(Intent.createChooser(i, "Отчёт диагностики"))
+    }
+
+    private fun clearSession() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
+        webView?.clearCache(true)
+        webView?.loadUrl(START_URL)
+        Toast.makeText(this, "Сессия очищена", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onDestroy() {
+        webView?.destroy()
+        webView = null
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val START_URL = "https://bilimclass.kz/login"
+        const val MAX_ENTRIES = 300
+        const val MAX_ENTRY_CHARS = 3500
+    }
+}
