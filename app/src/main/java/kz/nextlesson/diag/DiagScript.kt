@@ -1,24 +1,53 @@
 package kz.nextlesson.diag
 
 /**
- * JS, внедряемый в страницу bilimclass.kz. Перехватывает fetch и XMLHttpRequest и передаёт в приложение
- * ТОЛЬКО структуру: метод, адрес (числа и UUID заменены, у query оставлены лишь имена параметров),
- * ИМЕНА заголовков запроса (без значений), статус и «форму» JSON (имена полей и типы).
- * Значения строк, чисел, токены и пароли наружу не передаются.
+ * JS, внедряемый в страницу bilimclass.kz. Передаёт в приложение ТОЛЬКО структуру:
+ * метод, адрес (числа/UUID заменены; у query - имена параметров и тип значений),
+ * имена заголовков, статус, «форму» JSON (имена полей и типы). Реальные значения передаются
+ * лишь для небольшого белого списка служебных полей (статусы, типы, время, форматы дат).
+ * Токен описывается только схемой (Bearer/JWT, имена полей, срок жизни), сам токен не передаётся.
  */
 object DiagScript {
     const val BRIDGE_NAME = "NLBridge"
 
     val SOURCE: String = """
 (function () {
-  if (window.__nlDiag) return;
-  window.__nlDiag = true;
+  if (window.__nlDiag2) return;
+  window.__nlDiag2 = true;
   var B = window.NLBridge;
   if (!B) return;
 
-  function shape(v, d) {
+  var WL = { status:1, type:1, lessonFormat:1, subjectType:1, dateFormat:1, date:1, date_label:1,
+             timeStart:1, timeEnd:1, isCurrent:1, isHoliday:1 };
+
+  function merge(a, b) {
+    if (a === 'null') return b;
+    if (b === 'null') return a;
+    if (typeof a === 'string' && typeof b === 'string') {
+      if (a.indexOf('val') === 0 && b.indexOf('val') === 0) {
+        var sa = a.substring(a.indexOf(':') + 1).split('|');
+        var sb = b.substring(b.indexOf(':') + 1).split('|');
+        sb.forEach(function (x) { if (sa.indexOf(x) < 0 && sa.length < 12) sa.push(x); });
+        return 'vals:' + sa.join('|');
+      }
+      return a;
+    }
+    if (a && b && typeof a === 'object' && typeof b === 'object') {
+      for (var k in b) {
+        if (k === '_array') continue;
+        a[k] = (k in a) ? merge(a[k], b[k]) : b[k];
+      }
+      return a;
+    }
+    return a;
+  }
+
+  function shape(v, d, k) {
     if (v === null || v === undefined) return 'null';
     var t = typeof v;
+    if (k && WL[k] && (t === 'string' || t === 'number' || t === 'boolean')) {
+      return 'val:' + String(v).substring(0, 24);
+    }
     if (t === 'boolean') return 'bool';
     if (t === 'number') return 'num';
     if (t === 'string') {
@@ -29,49 +58,142 @@ object DiagScript {
     }
     if (d > 7) return '...';
     if (Array.isArray(v)) {
-      return v.length === 0 ? '[]' : { '_array': v.length, '_item': shape(v[0], d + 1) };
+      if (v.length === 0) return '[]';
+      var item = shape(v[0], d + 1, null);
+      for (var i = 1; i < v.length && i < 40; i++) item = merge(item, shape(v[i], d + 1, null));
+      return { '_array': v.length, '_item': item };
     }
     var o = {}, n = 0;
-    for (var k in v) {
-      if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+    for (var key in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, key)) continue;
       if (n++ >= 60) { o['_more'] = true; break; }
-      var key = /^\d+${'$'}/.test(k) ? '<id>' : k;
-      o[key] = shape(v[k], d + 1);
+      var nk = /^\d+${'$'}/.test(key) ? '<id>' : key;
+      o[nk] = shape(v[key], d + 1, key);
     }
     return o;
   }
 
-  function safePath(u) {
-    try {
-      var a = new URL(u, location.href);
-      var p = a.pathname
-        .replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, '{uuid}')
-        .replace(/\d{3,}/g, '{n}');
-      var q = [];
-      a.searchParams.forEach(function (v, k) { q.push(k); });
-      return a.host + p + (q.length ? '?' + q.join('&') : '');
-    } catch (e) { return 'bad-url'; }
-  }
-
   function jsonShape(text) {
-    try { return shape(JSON.parse(text), 0); }
+    try { return shape(JSON.parse(text), 0, null); }
     catch (e) { return 'non-json(len ' + (text ? text.length : 0) + ')'; }
-  }
-
-  function send(m, u, status, hdrs, reqBody, ct, respText) {
-    try {
-      B.record(JSON.stringify({
-        m: m, u: safePath(u), s: status, h: hdrs, rb: reqBody, ct: ct, b: jsonShape(respText)
-      }));
-    } catch (e) {}
   }
 
   function bodyShape(b) {
     if (b === undefined || b === null) return null;
     if (typeof b === 'string') {
-      try { return shape(JSON.parse(b), 0); } catch (e) { return 'non-json-body'; }
+      try { return shape(JSON.parse(b), 0, null); } catch (e) { return 'non-json-body'; }
     }
     return 'non-string-body';
+  }
+
+  function pathOf(a) {
+    return a.host + a.pathname
+      .replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, '{uuid}')
+      .replace(/\d{3,}/g, '{n}');
+  }
+
+  var QV = { date:1, role:1, lang:1, eduYear:1, dateStart:1, dateEnd:1 };
+  function queryOf(a) {
+    var out = [];
+    a.searchParams.forEach(function (v, k) {
+      if (QV[k]) out.push(k + '=' + v);
+      else if (/^[0-9a-fA-F-]{36}${'$'}/.test(v)) out.push(k + ':uuid');
+      else if (/^\d+${'$'}/.test(v)) out.push(k + ':num');
+      else out.push(k + ':str(' + v.length + ')');
+    });
+    return out.join('&');
+  }
+
+  function b64(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return atob(s);
+  }
+
+  function authDesc(v) {
+    if (!v) return null;
+    v = String(v);
+    var m = /^(\S+)\s+(.+)${'$'}/.exec(v);
+    var scheme = m ? m[1] : '(no scheme)';
+    var tok = m ? m[2] : v;
+    var parts = tok.split('.');
+    if (parts.length === 3) {
+      try {
+        var p = JSON.parse(b64(parts[1]));
+        var ttl = (p.exp && p.iat) ? (p.exp - p.iat) : null;
+        var rem = p.exp ? (p.exp - Math.floor(Date.now() / 1000)) : null;
+        return scheme + ' jwt payloadKeys=' + Object.keys(p).join(',') +
+               ' lifetimeSec=' + ttl + ' remainingSec=' + rem;
+      } catch (e) {}
+    }
+    return scheme + ' opaque(len ' + tok.length + ')';
+  }
+
+  function send(m, u, status, hdrs, reqBody, ct, respText, auth) {
+    try {
+      var a = new URL(u, location.href);
+      if (!/bilimclass\.kz|bilimland|onlinemektep/.test(a.host)) return;
+      if (/\/translate/.test(a.pathname)) return;
+      B.record(JSON.stringify({
+        m: m, u: pathOf(a), q: queryOf(a), s: status, h: hdrs, rb: reqBody,
+        ct: ct, b: jsonShape(respText), a: authDesc(auth)
+      }));
+      scheduleDump();
+    } catch (e) {}
+  }
+
+  function hdrVal(h, name) {
+    try {
+      if (!h) return null;
+      if (typeof h.get === 'function') return h.get(name);
+      if (Array.isArray(h)) {
+        for (var i = 0; i < h.length; i++) if (String(h[i][0]).toLowerCase() === name) return h[i][1];
+        return null;
+      }
+      for (var k in h) if (k.toLowerCase() === name) return h[k];
+    } catch (e) {}
+    return null;
+  }
+
+  // --- хранилище страницы: только имена ключей и описание значений ---
+  function describe(val) {
+    if (val === null) return 'null';
+    var s = String(val);
+    if (s.split('.').length === 3) {
+      var d = authDesc('x ' + s);
+      if (d && d.indexOf('jwt') > -1) return 'jwt-like(len ' + s.length + ') ' + d;
+    }
+    try { return JSON.stringify(shape(JSON.parse(s), 3, null)).substring(0, 500); } catch (e) {}
+    return 'str(' + s.length + ')';
+  }
+
+  var dumps = 0, timer = null;
+  function dump() {
+    if (dumps++ > 12) return;
+    var out = [];
+    ['localStorage', 'sessionStorage'].forEach(function (n) {
+      try {
+        var st = window[n];
+        for (var i = 0; i < st.length && i < 80; i++) {
+          var key = st.key(i);
+          out.push(n + ': ' + key.replace(/\d{3,}/g, '{n}') + ' = ' + describe(st.getItem(key)));
+        }
+      } catch (e) {}
+    });
+    try {
+      document.cookie.split(';').forEach(function (c) {
+        var nm = c.split('=')[0].trim();
+        if (nm) out.push('cookie(js-visible): ' + nm + ' (len ' + (c.length - nm.length - 1) + ')');
+      });
+    } catch (e) {}
+    try {
+      B.record(JSON.stringify({ m: 'STORAGE', u: location.host + location.pathname.replace(/\d{3,}/g, '{n}'),
+                                s: 0, x: out.join('\n  ') }));
+    } catch (e) {}
+  }
+  function scheduleDump() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(dump, 1500);
   }
 
   var of = window.fetch;
@@ -79,13 +201,14 @@ object DiagScript {
     window.fetch = function (input, init) {
       var url = (typeof input === 'string') ? input : ((input && input.url) || '');
       var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      var hn = [];
+      var hn = [], auth = null;
       try {
         var h = (init && init.headers) || (input && input.headers);
         if (h) {
           if (Array.isArray(h)) h.forEach(function (p) { hn.push(String(p[0]).toLowerCase()); });
           else if (typeof h.forEach === 'function') h.forEach(function (v, k) { hn.push(String(k).toLowerCase()); });
           else Object.keys(h).forEach(function (k) { hn.push(k.toLowerCase()); });
+          auth = hdrVal(h, 'authorization');
         }
       } catch (e) {}
       var rb = bodyShape(init && init.body);
@@ -93,7 +216,7 @@ object DiagScript {
         try {
           var c = r.clone();
           var ct = c.headers.get('content-type') || '';
-          c.text().then(function (t) { send(method, url, r.status, hn, rb, ct, t); });
+          c.text().then(function (t) { send(method, url, r.status, hn, rb, ct, t, auth); });
         } catch (e) {}
         return r;
       });
@@ -104,11 +227,15 @@ object DiagScript {
   var XS = XMLHttpRequest.prototype.send;
   var XH = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.open = function (m, u) {
-    this.__nl = { m: String(m).toUpperCase(), u: String(u), h: [] };
+    this.__nl = { m: String(m).toUpperCase(), u: String(u), h: [], a: null };
     return XO.apply(this, arguments);
   };
   XMLHttpRequest.prototype.setRequestHeader = function (k, v) {
-    try { this.__nl.h.push(String(k).toLowerCase()); } catch (e) {}
+    try {
+      var lk = String(k).toLowerCase();
+      this.__nl.h.push(lk);
+      if (lk === 'authorization') this.__nl.a = v;
+    } catch (e) {}
     return XH.apply(this, arguments);
   };
   XMLHttpRequest.prototype.send = function (body) {
@@ -119,12 +246,14 @@ object DiagScript {
         try {
           var t = (x.responseType === '' || x.responseType === 'text') ? x.responseText : '';
           send(x.__nl.m, x.__nl.u, x.status, x.__nl.h, x.__nl.rb,
-               x.getResponseHeader('content-type') || '', t);
+               x.getResponseHeader('content-type') || '', t, x.__nl.a);
         } catch (e) {}
       });
     } catch (e) {}
     return XS.apply(this, arguments);
   };
+
+  setTimeout(dump, 3000);
 })();
 """.trimIndent()
 }

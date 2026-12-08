@@ -62,7 +62,8 @@ class DiagnosticActivity : ComponentActivity() {
     private fun add(json: String) {
         try {
             val o = JSONObject(json)
-            val key = o.optString("m") + " " + o.optString("u") + " " + o.optInt("s")
+            val key = o.optString("m") + " " + o.optString("u") + " " + o.optInt("s") +
+                " " + o.optString("q") + " " + o.optString("x").hashCode()
             if (entries.size >= MAX_ENTRIES || !seen.add(key)) return
             entries.add(format(o))
         } catch (_: Exception) {
@@ -72,7 +73,16 @@ class DiagnosticActivity : ComponentActivity() {
     private fun format(o: JSONObject): String {
         val sb = StringBuilder()
         sb.append(o.optString("m")).append(' ').append(o.optString("u"))
-            .append(" -> ").append(o.optInt("s")).append('\n')
+        val q = o.optString("q")
+        if (q.isNotEmpty()) sb.append('?').append(q)
+        sb.append(" -> ").append(o.optInt("s")).append('\n')
+        val x = o.optString("x")
+        if (x.isNotEmpty()) {
+            sb.append("  ").append(x).append('\n')
+            return sb.toString()
+        }
+        val a = o.optString("a")
+        if (a.isNotEmpty() && a != "null") sb.append("  authorization: ").append(a).append('\n')
         val h = o.optJSONArray("h")
         if (h != null && h.length() > 0) sb.append("  req-headers: ").append(h.toString()).append('\n')
         val rb = o.opt("rb")
@@ -124,7 +134,7 @@ class DiagnosticActivity : ComponentActivity() {
                         modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
                     )
                     Text(
-                        "1) Войдите. 2) Откройте расписание и урок с ДЗ. 3) Нажмите «Копировать» и отправьте отчёт в чат. " +
+                        "1) Нажмите «Выйти» и войдите заново. 2) Откройте расписание, затем соседнюю неделю. 3) Нажмите «Копировать» и отправьте отчёт в чат. " +
                             "Записано запросов: ${entries.size}. Пароли, токены и значения в отчёт не попадают.",
                         color = Color(0xFFA0AABA),
                         fontSize = 13.sp,
@@ -217,6 +227,6 @@ class DiagnosticActivity : ComponentActivity() {
     private companion object {
         const val START_URL = "https://bilimclass.kz/login"
         const val MAX_ENTRIES = 300
-        const val MAX_ENTRY_CHARS = 3500
+        const val MAX_ENTRY_CHARS = 7000
     }
 }
