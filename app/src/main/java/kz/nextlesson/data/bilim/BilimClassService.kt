@@ -3,7 +3,11 @@ package kz.nextlesson.data.bilim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,6 +43,9 @@ data class Session(
     val language: String = "ru",
 )
 
+/** Новая пара токенов после обновления. [refresh] может отсутствовать — тогда остаётся прежний. */
+data class Tokens(val access: String, val refresh: String?)
+
 data class Profile(
     val schoolId: Long,
     val eduYear: Int,
@@ -63,6 +70,10 @@ class BilimClassService(
         .build(),
 ) {
     private val dateParam = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+
+    private companion object {
+        const val REFRESH_PATH = "api/v2/os/refresh_token"
+    }
 
     suspend fun fetchProfile(accessToken: String, language: String = "ru"): Profile {
         val url = baseUrl.toHttpUrl().newBuilder()
@@ -93,6 +104,59 @@ class BilimClassService(
         } catch (e: ScheduleParseException) {
             throw BilimClassException(BilimClassException.Kind.PARSE, e.message ?: "Ошибка разбора расписания")
         }
+    }
+
+    /**
+     * Обновление токена. По коду сайта: POST {uriTmp}/refresh_token, тело {"refreshToken": <cookie r_t>},
+     * ответ содержит access_token и refresh_token. Адрес входа на сайте — {uriAuthTmp}/login = /api/v2/os/login;
+     * значение uriTmp в отчёте диагностики не найдено, предполагается тот же префикс /api/v2/os (НЕ подтверждено
+     * запросом). Если адрес неверный, сервер вернёт 404 — это сохранится в строке диагностики синхронизации.
+     */
+    suspend fun refreshTokens(session: Session): Tokens = withContext(Dispatchers.IO) {
+        val rt = session.refreshToken
+        if (rt.isNullOrBlank()) {
+            throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "Нет токена обновления")
+        }
+        val url = baseUrl.toHttpUrl().newBuilder().addPathSegments(REFRESH_PATH).build()
+        val payload = buildJsonObject { put("refreshToken", rt) }.toString()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .header("X-Localization", session.language)
+            .post(payload.toRequestBody("application/json".toMediaType()))
+            .build()
+        val body = try {
+            http.newCall(request).execute().use { resp ->
+                when {
+                    resp.code == 400 || resp.code == 401 || resp.code == 403 || resp.code == 422 ->
+                        throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "Токен обновления отклонён (${resp.code})")
+                    resp.code == 404 || resp.code == 405 ->
+                        throw BilimClassException(BilimClassException.Kind.SERVER, "Адрес обновления токена не найден (${resp.code})")
+                    !resp.isSuccessful ->
+                        throw BilimClassException(BilimClassException.Kind.SERVER, "Ошибка обновления токена (${resp.code})")
+                    else -> resp.body?.string().orEmpty()
+                }
+            }
+        } catch (e: IOException) {
+            throw BilimClassException(BilimClassException.Kind.NETWORK, "Нет связи с сервером")
+        }
+        parseTokens(body)
+    }
+
+    internal fun parseTokens(body: String): Tokens {
+        val root = try {
+            Json.parseToJsonElement(body).jsonObject
+        } catch (e: Exception) {
+            throw BilimClassException(BilimClassException.Kind.PARSE, "Ответ обновления токена не разобран")
+        }
+        // Токены на верхнем уровне (как в ответе входа); на случай обёртки — также внутри data.
+        val src = if (root["access_token"] != null) root else root["data"].obj() ?: root
+        val access = src["access_token"].text()
+        if (access.isNullOrBlank()) {
+            throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "В ответе нет access_token")
+        }
+        return Tokens(access, src["refresh_token"].text()?.takeIf { it.isNotBlank() })
     }
 
     internal fun parseProfile(body: String): Profile {

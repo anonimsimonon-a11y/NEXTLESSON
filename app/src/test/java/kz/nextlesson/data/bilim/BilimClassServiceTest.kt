@@ -47,6 +47,39 @@ class BilimClassServiceTest {
         assertEquals("ru", req.getHeader("X-Localization"))
     }
 
+    @Test fun `refresh sends refreshToken and parses new tokens`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"success":true,"access_token":"new.access.tok","refresh_token":"new-refresh","exp_time":"2026-12-09 05:00:00"}"""))
+        val t = service.refreshTokens(session.copy(refreshToken = "old-refresh"))
+        assertEquals("new.access.tok", t.access)
+        assertEquals("new-refresh", t.refresh)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/v2/os/refresh_token", req.requestUrl!!.encodedPath)
+        assertTrue(req.body.readUtf8().contains("\"refreshToken\":\"old-refresh\""))
+    }
+
+    @Test fun `refresh without refresh token is AUTH_EXPIRED and sends nothing`() = runBlocking {
+        val e = runCatching { service.refreshTokens(session.copy(refreshToken = null)) }.exceptionOrNull() as BilimClassException
+        assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e.kind)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `refresh rejection maps to AUTH_EXPIRED, 404 to SERVER`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(404))
+        val s = session.copy(refreshToken = "r")
+        val e1 = runCatching { service.refreshTokens(s) }.exceptionOrNull() as BilimClassException
+        val e2 = runCatching { service.refreshTokens(s) }.exceptionOrNull() as BilimClassException
+        assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e1.kind)
+        assertEquals(BilimClassException.Kind.SERVER, e2.kind)
+    }
+
+    @Test fun `refresh response without access_token is rejected`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"success":false}"""))
+        val e = runCatching { service.refreshTokens(session.copy(refreshToken = "r")) }.exceptionOrNull() as BilimClassException
+        assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e.kind)
+    }
+
     @Test fun `401 maps to AUTH_EXPIRED`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401))
         val e = runCatching { service.fetchWeek(session, LocalDate.of(2026, 12, 8)) }.exceptionOrNull()

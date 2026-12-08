@@ -2,6 +2,7 @@ package kz.nextlesson.data
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 import kz.nextlesson.data.auth.TokenStore
 import kz.nextlesson.data.bilim.BilimClassException
 import kz.nextlesson.data.bilim.BilimClassService
@@ -24,6 +25,11 @@ class SyncRepository(
     private val store = TokenStore(ctx)
     private val dao = AppDatabase.get(ctx).lessonDao()
     private var detail: String? = null
+
+    private companion object {
+        const val REFRESH_SKEW_SEC = 300L
+        val refreshLock = kotlinx.coroutines.sync.Mutex()
+    }
 
     fun hasSession(): Boolean = store.load() != null
 
@@ -49,13 +55,18 @@ class SyncRepository(
     }
 
     private suspend fun doSync(): SyncStatus {
-        val session = store.load() ?: return SyncStatus.AUTH
-        // TODO(refresh): токен живёт 3 часа. Адрес обновления по refresh_token пока не подтверждён,
-        // поэтому после истечения требуется повторный вход.
-        if (Jwt.isExpired(session.accessToken, System.currentTimeMillis() / 1000)) return SyncStatus.AUTH
+        var session = store.load() ?: return SyncStatus.AUTH
         return try {
+            // Токен живёт 3 часа: обновляем заранее (за 5 минут) и один раз повторяем при 401.
+            if (Jwt.isExpired(session.accessToken, nowSec(), REFRESH_SKEW_SEC)) session = refreshSession(session)
             val today = LocalDate.now(NextLessonResolver.ZONE)
-            val days = (0L..2L).flatMap { service.fetchWeek(session, today.plusWeeks(it)) }
+            val days = try {
+                loadWeeks(session, today)
+            } catch (e: BilimClassException) {
+                if (e.kind != BilimClassException.Kind.AUTH_EXPIRED) throw e
+                session = refreshSession(session)
+                loadWeeks(session, today)
+            }
             val lessons = days.filterNot { it.isHoliday }.flatMap { it.lessons }
             dao.replaceAll(lessons.map { it.toEntity() })
             detail = "дней=${days.size}, выходных=${days.count { it.isHoliday }}, уроков=${lessons.size}"
@@ -72,6 +83,32 @@ class SyncRepository(
             }
         }
     }
+
+    private suspend fun loadWeeks(session: kz.nextlesson.data.bilim.Session, today: LocalDate) =
+        (0L..2L).flatMap { service.fetchWeek(session, today.plusWeeks(it)) }
+
+    private fun nowSec() = System.currentTimeMillis() / 1000
+
+    /**
+     * Обновляет токены и сразу сохраняет их (refresh_token может быть одноразовым).
+     * Под общей блокировкой: если параллельная синхронизация уже обновила сессию, берём её результат.
+     */
+    private suspend fun refreshSession(old: kz.nextlesson.data.bilim.Session): kz.nextlesson.data.bilim.Session =
+        refreshLock.withLock {
+            val current = store.load() ?: throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "Нет сессии")
+            if (current.accessToken != old.accessToken && !Jwt.isExpired(current.accessToken, nowSec(), REFRESH_SKEW_SEC)) {
+                return@withLock current
+            }
+            val tokens = try {
+                service.refreshTokens(current)
+            } catch (e: BilimClassException) {
+                detail = "обновление токена: ${e.kind}: ${e.message}"
+                throw e
+            }
+            val updated = current.copy(accessToken = tokens.access, refreshToken = tokens.refresh ?: current.refreshToken)
+            store.save(updated)
+            updated
+        }
 
     suspend fun logout() {
         store.clear()
