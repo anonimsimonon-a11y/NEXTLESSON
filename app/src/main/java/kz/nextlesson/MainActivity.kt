@@ -1,5 +1,6 @@
 package kz.nextlesson
 
+import kz.nextlesson.widget.updateAllWidgets
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 repo.sync()
                 model = WidgetDataSource.load(this@MainActivity)
                 refreshDebug()
-                NextLessonWidget().updateAll(this@MainActivity)
+                updateAllWidgets(this@MainActivity)
                 SyncScheduler.scheduleBoundary(this@MainActivity)
             } finally {
                 busy = false
@@ -105,7 +106,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repo.logout()
             model = WidgetDataSource.load(this@MainActivity)
-            NextLessonWidget().updateAll(this@MainActivity)
+            updateAllWidgets(this@MainActivity)
         }
     }
 }

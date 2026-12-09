@@ -1,5 +1,6 @@
 package kz.nextlesson.sync
 
+import kz.nextlesson.widget.updateAllWidgets
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -81,7 +82,7 @@ object SyncScheduler {
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         SyncRepository(applicationContext).sync()
-        NextLessonWidget().updateAll(applicationContext)
+        updateAllWidgets(applicationContext)
         SyncScheduler.scheduleBoundary(applicationContext)
         return Result.success()
     }
@@ -89,7 +90,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
 class RenderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        NextLessonWidget().updateAll(applicationContext)
+        updateAllWidgets(applicationContext)
         SyncScheduler.scheduleBoundary(applicationContext)
         return Result.success()
     }

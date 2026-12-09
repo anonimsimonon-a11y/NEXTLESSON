@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">NextLesson</string>
     <string name="widget_description">Следующий урок и домашнее задание из BilimClass</string>
+    <string name="widget_description_large">Большой виджет 3×3: урок, кабинет и домашнее задание</string>
+    <string name="widget_description_small">Компактный широкий виджет: урок и домашнее задание</string>
+    <string name="widget_label_large">NextLesson 3×3</string>
+    <string name="widget_label_small">NextLesson компактный</string>
 </resources>

@@ -1,5 +1,6 @@
 package kz.nextlesson.sync
 
+import kz.nextlesson.widget.updateAllWidgets
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,7 +21,7 @@ class SystemEventsReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 SyncScheduler.ensurePeriodic(app)
-                NextLessonWidget().updateAll(app)
+                updateAllWidgets(app)
                 SyncScheduler.scheduleBoundary(app)
             } catch (_: Exception) {
             } finally {
