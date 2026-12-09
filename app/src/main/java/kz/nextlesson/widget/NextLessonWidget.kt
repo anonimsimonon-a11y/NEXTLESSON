@@ -351,7 +351,7 @@ private fun ColumnScope.LessonCardContent(m: WidgetModel.LessonCard, d: Dims) {
                 color = ColorProvider(if (m.hasHomework) TextMain else TextSecondary),
                 fontSize = d.sp(if (m.hasHomework) 12f else 14f),
             ),
-            maxLines = if (d.k >= 1.0f) 2 else 1,
+            maxLines = if (d.k >= 0.8f) 2 else 1,
         )
     }
     Spacer(GlanceModifier.defaultWeight())
@@ -413,6 +413,7 @@ private fun Frame(
     d: Dims,
     padH: Float = 14f,
     padV: Float = 12f,
+    bg: Int = R.drawable.widget_bg,
     message: @Composable ColumnScope.(WidgetModel.Message) -> Unit = { MessageContent(it, d) },
     card: @Composable ColumnScope.(WidgetModel.LessonCard) -> Unit,
 ) {
@@ -420,7 +421,7 @@ private fun Frame(
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_bg))
+            .background(ImageProvider(bg))
             .padding(horizontal = d.dp(padH), vertical = d.dp(padV))
             .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
     ) {
@@ -604,7 +605,7 @@ private fun MiniContent(model: WidgetModel) {
     val context = LocalContext.current
     val size = LocalSize.current
     val d = Dims(minOf(size.height.value / 70f, size.width.value / 120f).coerceIn(0.6f, 1.5f), context.resources.configuration.fontScale.coerceAtLeast(0.5f))
-    Frame(model, d, padH = 9f, padV = 7f, message = { TinyMessage(it, d, 2) }) { m ->
+    Frame(model, d, padH = 9f, padV = 5f, bg = R.drawable.widget_bg_small, message = { TinyMessage(it, d, 2) }) { m ->
         Text(
             m.subject,
             style = TextStyle(color = ColorProvider(TextMain), fontSize = d.sp(15f), fontWeight = FontWeight.Bold),
@@ -644,7 +645,7 @@ private fun TallContent(model: WidgetModel) {
     val context = LocalContext.current
     val size = LocalSize.current
     val d = Dims(minOf(size.height.value / 200f, size.width.value / 62f).coerceIn(0.6f, 1.5f), context.resources.configuration.fontScale.coerceAtLeast(0.5f))
-    Frame(model, d, padH = 8f, padV = 8f, message = { TinyMessage(it, d, 6) }) { m ->
+    Frame(model, d, padH = 8f, padV = 8f, bg = R.drawable.widget_bg_small, message = { TinyMessage(it, d, 6) }) { m ->
         val parts = m.timeRange.split(" – ")
         BookTile(28f, d)
         Spacer(GlanceModifier.height(d.dp(6f)))

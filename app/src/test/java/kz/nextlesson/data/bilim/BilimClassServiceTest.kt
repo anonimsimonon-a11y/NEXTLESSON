@@ -64,14 +64,14 @@ class BilimClassServiceTest {
         assertEquals(0, server.requestCount)
     }
 
-    @Test fun `refresh rejection maps to AUTH_EXPIRED, 404 to SERVER`() = runBlocking {
+    @Test fun `refresh rejection and 404 map to AUTH_EXPIRED`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401))
         server.enqueue(MockResponse().setResponseCode(404))
         val s = session.copy(refreshToken = "r")
         val e1 = runCatching { service.refreshTokens(s) }.exceptionOrNull() as BilimClassException
         val e2 = runCatching { service.refreshTokens(s) }.exceptionOrNull() as BilimClassException
         assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e1.kind)
-        assertEquals(BilimClassException.Kind.SERVER, e2.kind)
+        assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e2.kind)
     }
 
     @Test fun `refresh response without access_token is rejected`() = runBlocking {
@@ -93,7 +93,7 @@ class BilimClassServiceTest {
         val e1 = runCatching { service.fetchWeek(session, LocalDate.of(2026, 12, 8)) }.exceptionOrNull() as BilimClassException
         val e2 = runCatching { service.fetchWeek(session, LocalDate.of(2026, 12, 8)) }.exceptionOrNull() as BilimClassException
         assertEquals(BilimClassException.Kind.FORBIDDEN, e1.kind)
-        assertEquals(BilimClassException.Kind.SERVER, e2.kind)
+        assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e2.kind)
     }
 
     @Test fun `html instead of json maps to PARSE`() = runBlocking {

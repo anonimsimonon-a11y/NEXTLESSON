@@ -261,32 +261,46 @@ object DiagScript {
   // --- поиск адреса обновления токена в публичном JS сайта (только строки-адреса) ---
   window.__nlScan = function () {
     try {
-      var srcs = [].slice.call(document.scripts).map(function (e) { return e.src; })
+      var main = [].slice.call(document.scripts).map(function (e) { return e.src; })
         .filter(function (x) { try { return x && /bilimclass\.kz/.test(new URL(x).host); } catch (e) { return false; } })
         .slice(0, 30);
-      var found = {}, snippets = [], left = srcs.length;
+      var found = {}, snippets = [], seen = {}, queue = main.slice(), total = 0;
       function mask(t) { return t.replace(/[A-Za-z0-9_\-]{24,}/g, '<long>'); }
-      function done() {
-        if (--left > 0) return;
-        var x = 'scripts: ' + srcs.length + '\n  strings:\n    ' + Object.keys(found).slice(0, 40).join('\n    ') +
-                '\n  snippets:\n    ' + snippets.slice(0, 12).join('\n    ---\n    ');
-        B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: x }));
+      function snip(tag, t, j) {
+        if (j > -1 && snippets.length < 16) snippets.push('[' + tag + '] ' + mask(t.substring(Math.max(0, j - 200), j + 500)).replace(/\s+/g, ' '));
       }
-      if (!srcs.length) { B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: 'scripts: 0' })); return; }
-      srcs.forEach(function (src) {
+      function scanText(t) {
+        var re = /["'`]([^"'`\s]{0,100}refresh[^"'`\s]{0,100})["'`]/gi, m, n = 0;
+        while ((m = re.exec(t)) && n < 10) { found[mask(m[1])] = 1; n++; }
+        [[/uriTmp\s*[=:]/, 'T0'], [/uriAuthTmp\s*[=:]/, 'T1'], [/get uriTmp|get uriAuthTmp/, 'T2'],
+         [/url:this\.uriRefreshToken,/, 'T3'], [/["'`]\/?api\/v2\/os["'`]/, 'T4']].forEach(function (p) {
+          snip(p[1], t, t.search(p[0]));
+        });
+      }
+      function next() {
+        if (!queue.length || total >= 70) return Promise.resolve();
+        var u = queue.shift();
+        if (seen[u]) return next();
+        seen[u] = 1; total++;
         var f = of || window.fetch;
-        f.call(window, src).then(function (r) { return r.text(); }).then(function (t) {
-          var re = /["'`]([^"'`\s]{0,100}refresh[^"'`\s]{0,100})["'`]/gi, m, n = 0;
-          while ((m = re.exec(t)) && n < 10) { found[mask(m[1])] = 1; n++; }
-          var i = t.search(/api\/v\d\/os\/[a-z\/-]*refresh/i);
-          if (i < 0) i = t.search(/refresh[-_]?token\s*[:=]/i);
-          if (i > -1 && snippets.length < 5) snippets.push(mask(t.substring(Math.max(0, i - 150), i + 250)).replace(/\s+/g, ' '));
-          // целевые фрагменты: откуда берутся базовые адреса и как вызывается обновление токена
-          [/uriTmp\s*[=:]/, /uriAuthTmp\s*[=:]/, /get uriTmp|get uriAuthTmp/, /url:this\.uriRefreshToken,/].forEach(function (rx, k) {
-            var j = t.search(rx);
-            if (j > -1 && snippets.length < 12) snippets.push('[T' + k + '] ' + mask(t.substring(Math.max(0, j - 200), j + 500)).replace(/\s+/g, ' '));
-          });
-        }).catch(function () {}).then(done);
+        return f.call(window, u).then(function (r) { return r.text(); }).then(function (t) {
+          scanText(t);
+          var re = /["'`]([^"'`\s]{3,160}\.js)["'`]/g, m, n = 0;
+          while ((m = re.exec(t)) && n < 120) {
+            n++;
+            try {
+              var cands = [new URL(m[1], u).href];
+              if (m[1].charAt(0) !== '.' && m[1].charAt(0) !== '/' && m[1].indexOf('http') !== 0) cands.push(new URL('/' + m[1], u).href);
+              cands.forEach(function (h) { if (/bilimclass\.kz/.test(new URL(h).host) && !seen[h]) queue.push(h); });
+            } catch (e) {}
+          }
+        }).catch(function () {}).then(next);
+      }
+      if (!main.length) { B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: 'scripts: 0' })); return; }
+      next().then(function () {
+        var x = 'scripts: ' + total + '\n  strings:\n    ' + Object.keys(found).slice(0, 40).join('\n    ') +
+                '\n  snippets:\n    ' + snippets.join('\n    ---\n    ');
+        B.record(JSON.stringify({ m: 'SCAN', u: 'site-js', s: 0, x: x }));
       });
     } catch (e) {}
   };

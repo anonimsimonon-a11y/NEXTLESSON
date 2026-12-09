@@ -132,7 +132,7 @@ class BilimClassService(
                     resp.code == 400 || resp.code == 401 || resp.code == 403 || resp.code == 422 ->
                         throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "Токен обновления отклонён (${resp.code})")
                     resp.code == 404 || resp.code == 405 ->
-                        throw BilimClassException(BilimClassException.Kind.SERVER, "Адрес обновления токена не найден (${resp.code})")
+                        throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "Адрес обновления токена не найден (${resp.code}): нужен повторный вход")
                     !resp.isSuccessful ->
                         throw BilimClassException(BilimClassException.Kind.SERVER, "Ошибка обновления токена (${resp.code})")
                     else -> resp.body?.string().orEmpty()

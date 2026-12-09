@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="100dp"
+    android:height="59dp"
+    android:viewportWidth="170"
+    android:viewportHeight="100">
+    <!-- обрезка по скруглённому правому нижнему углу виджета (радиус 24dp) -->
+    <clip-path android:pathData="M0,0 L170,0 L170,76 A24,24 0 0 1 146,100 L0,100 Z" />
+    <path android:pathData="M10,100 C50,40 105,8 170,4 L170,100 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="170" android:startY="0" android:endX="40" android:endY="100" android:type="linear">
+                <item android:offset="0" android:color="#554D91FF" />
+                <item android:offset="1" android:color="#104D91FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M70,100 C100,62 135,40 170,36 L170,100 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="170" android:startY="30" android:endX="80" android:endY="100" android:type="linear">
+                <item android:offset="0" android:color="#664D91FF" />
+                <item android:offset="1" android:color="#184D91FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M10,100 C50,40 105,8 170,4"
+        android:strokeWidth="0.8"
+        android:strokeColor="#40FFFFFF" />
+    <path
+        android:pathData="M70,100 C100,62 135,40 170,36"
+        android:strokeWidth="0.8"
+        android:strokeColor="#33FFFFFF" />
+</vector>
