@@ -95,6 +95,42 @@
         </receiver>
 
         <receiver
+            android:name=".widget.NextLessonSquareReceiver"
+            android:exported="true"
+            android:label="@string/widget_label_square">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_lesson_widget_square_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NextLessonPortraitReceiver"
+            android:exported="true"
+            android:label="@string/widget_label_portrait">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_lesson_widget_portrait_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NextLessonLandscapeReceiver"
+            android:exported="true"
+            android:label="@string/widget_label_landscape">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_lesson_widget_landscape_info" />
+        </receiver>
+
+        <receiver
             android:name=".sync.SystemEventsReceiver"
             android:exported="false">
             <intent-filter>
