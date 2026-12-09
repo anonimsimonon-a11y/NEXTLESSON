@@ -110,6 +110,8 @@ suspend fun updateAllWidgets(context: Context) {
     NextLessonWidget().updateAll(context)
     NextLessonLargeWidget().updateAll(context)
     NextLessonSmallWidget().updateAll(context)
+    NextLessonMiniWidget().updateAll(context)
+    NextLessonTallWidget().updateAll(context)
 }
 
 /** Стандартный виджет 4×2. */
@@ -130,6 +132,18 @@ class NextLessonSmallWidget : BaseLessonWidget() {
     override fun Content(model: WidgetModel) = SmallContent(model)
 }
 
+/** Мини-виджет 2×1. */
+class NextLessonMiniWidget : BaseLessonWidget() {
+    @Composable
+    override fun Content(model: WidgetModel) = MiniContent(model)
+}
+
+/** Узкий высокий виджет 1×3. */
+class NextLessonTallWidget : BaseLessonWidget() {
+    @Composable
+    override fun Content(model: WidgetModel) = TallContent(model)
+}
+
 abstract class BaseLessonReceiver : GlanceAppWidgetReceiver() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
@@ -144,6 +158,14 @@ class NextLessonLargeReceiver : BaseLessonReceiver() {
 
 class NextLessonSmallReceiver : BaseLessonReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NextLessonSmallWidget()
+}
+
+class NextLessonMiniReceiver : BaseLessonReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = NextLessonMiniWidget()
+}
+
+class NextLessonTallReceiver : BaseLessonReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = NextLessonTallWidget()
 }
 
 class NextLessonWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -353,20 +375,43 @@ private fun Footer(footer: String, banner: String?, d: Dims, icon: Int = R.drawa
 }
 
 @Composable
-private fun Frame(model: WidgetModel, d: Dims, card: @Composable ColumnScope.(WidgetModel.LessonCard) -> Unit) {
+private fun Frame(
+    model: WidgetModel,
+    d: Dims,
+    padH: Float = 14f,
+    padV: Float = 12f,
+    message: @Composable ColumnScope.(WidgetModel.Message) -> Unit = { MessageContent(it, d) },
+    card: @Composable ColumnScope.(WidgetModel.LessonCard) -> Unit,
+) {
     val context = LocalContext.current
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ImageProvider(R.drawable.widget_bg))
-            .padding(horizontal = d.dp(14f), vertical = d.dp(12f))
+            .padding(horizontal = d.dp(padH), vertical = d.dp(padV))
             .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
     ) {
         when (model) {
             is WidgetModel.LessonCard -> card(model)
-            is WidgetModel.Message -> MessageContent(model, d)
+            is WidgetModel.Message -> message(model)
         }
     }
+}
+
+/** Сообщение для очень маленьких виджетов: только заголовок. */
+@Composable
+private fun ColumnScope.TinyMessage(m: WidgetModel.Message, d: Dims, lines: Int) {
+    Text(
+        m.title,
+        style = TextStyle(color = ColorProvider(TextMain), fontSize = d.sp(12f), fontWeight = FontWeight.Bold),
+        maxLines = lines,
+    )
+    Spacer(GlanceModifier.defaultWeight())
+    Image(
+        provider = ImageProvider(R.drawable.ic_refresh),
+        contentDescription = "Обновить",
+        modifier = GlanceModifier.size(d.dp(20f)).clickable(actionRunCallback<RefreshCallback>()),
+    )
 }
 
 @Composable
@@ -517,5 +562,96 @@ private fun SmallContent(model: WidgetModel) {
         }
         Spacer(GlanceModifier.defaultWeight())
         Footer(m.footer, m.banner, d)
+    }
+}
+
+/** 2×1: предмет, время, статус ДЗ и кнопка обновления. */
+@Composable
+private fun MiniContent(model: WidgetModel) {
+    val context = LocalContext.current
+    val size = LocalSize.current
+    val d = Dims(minOf(size.height.value / 70f, size.width.value / 120f).coerceIn(0.6f, 1.5f), context.resources.configuration.fontScale.coerceAtLeast(0.5f))
+    Frame(model, d, padH = 9f, padV = 7f, message = { TinyMessage(it, d, 2) }) { m ->
+        Text(
+            m.subject,
+            style = TextStyle(color = ColorProvider(TextMain), fontSize = d.sp(15f), fontWeight = FontWeight.Bold),
+            maxLines = 1,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(ImageProvider(R.drawable.ic_clock), null, GlanceModifier.size(d.dp(13f)))
+            Spacer(GlanceModifier.width(d.dp(4f)))
+            Text(
+                m.timeRange,
+                style = TextStyle(color = ColorProvider(TextMain), fontSize = d.sp(11f)),
+                maxLines = 1,
+            )
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Image(ImageProvider(R.drawable.ic_home), null, GlanceModifier.size(d.dp(13f)))
+            Spacer(GlanceModifier.width(d.dp(4f)))
+            Text(
+                if (m.hasHomework) "ДЗ есть" else "ДЗ нет",
+                modifier = GlanceModifier.defaultWeight(),
+                style = TextStyle(color = ColorProvider(if (m.hasHomework) TextMain else TextSecondary), fontSize = d.sp(11f)),
+                maxLines = 1,
+            )
+            Image(
+                provider = ImageProvider(R.drawable.ic_refresh),
+                contentDescription = "Обновить",
+                modifier = GlanceModifier.size(d.dp(18f)).clickable(actionRunCallback<RefreshCallback>()),
+            )
+        }
+    }
+}
+
+/** 1×3: столбик — плитка, предмет, начало и конец урока, ДЗ, кнопка обновления. */
+@Composable
+private fun TallContent(model: WidgetModel) {
+    val context = LocalContext.current
+    val size = LocalSize.current
+    val d = Dims(minOf(size.height.value / 200f, size.width.value / 62f).coerceIn(0.6f, 1.5f), context.resources.configuration.fontScale.coerceAtLeast(0.5f))
+    Frame(model, d, padH = 8f, padV = 8f, message = { TinyMessage(it, d, 6) }) { m ->
+        val parts = m.timeRange.split(" – ")
+        BookTile(28f, d)
+        Spacer(GlanceModifier.height(d.dp(6f)))
+        Text(
+            m.subject,
+            style = TextStyle(color = ColorProvider(TextMain), fontSize = d.sp(12f), fontWeight = FontWeight.Bold),
+            maxLines = 3,
+        )
+        Spacer(GlanceModifier.height(d.dp(6f)))
+        Text(
+            parts.getOrElse(0) { m.timeRange },
+            style = TextStyle(color = ColorProvider(TextMain), fontSize = d.sp(16f), fontWeight = FontWeight.Bold),
+            maxLines = 1,
+        )
+        if (parts.size > 1) {
+            Text(
+                parts[1],
+                style = TextStyle(color = ColorProvider(TextSecondary), fontSize = d.sp(12f)),
+                maxLines = 1,
+            )
+        }
+        Spacer(GlanceModifier.height(d.dp(8f)))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(ImageProvider(R.drawable.ic_home), null, GlanceModifier.size(d.dp(13f)))
+            Spacer(GlanceModifier.width(d.dp(4f)))
+            Text("ДЗ", style = TextStyle(color = ColorProvider(TextSecondary), fontSize = d.sp(11f)), maxLines = 1)
+        }
+        Text(
+            m.homeworkShort,
+            style = TextStyle(
+                color = ColorProvider(if (m.hasHomework) TextMain else TextSecondary),
+                fontSize = d.sp(10f),
+            ),
+            maxLines = 8,
+        )
+        Spacer(GlanceModifier.defaultWeight())
+        Image(
+            provider = ImageProvider(R.drawable.ic_refresh),
+            contentDescription = "Обновить",
+            modifier = GlanceModifier.size(d.dp(22f)).clickable(actionRunCallback<RefreshCallback>()),
+        )
     }
 }

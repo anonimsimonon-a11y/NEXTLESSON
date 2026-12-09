@@ -6,4 +6,8 @@
     <string name="widget_description_small">Компактный широкий виджет: урок и домашнее задание</string>
     <string name="widget_label_large">NextLesson 3×3</string>
     <string name="widget_label_small">NextLesson компактный</string>
+    <string name="widget_description_mini">Мини-виджет 2×1: урок, время и статус домашнего задания</string>
+    <string name="widget_description_tall">Узкий виджет 1×3: урок, время и домашнее задание столбиком</string>
+    <string name="widget_label_mini">NextLesson 2×1</string>
+    <string name="widget_label_tall">NextLesson 1×3</string>
 </resources>
