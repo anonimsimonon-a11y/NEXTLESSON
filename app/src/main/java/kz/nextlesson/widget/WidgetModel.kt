@@ -30,6 +30,15 @@ sealed interface WidgetModel {
         val hasHomework: Boolean,
         val footer: String,
         val banner: String?,
+        /** Время урока «16:50 – 17:35». */
+        val timeRange: String = "",
+        /** «Каб. 201»; null, если кабинет не указан. */
+        val room: String? = null,
+        /** Сколько миллисекунд до начала (или до конца, если урок идёт); null — урок не сегодня. */
+        val countdownMs: Long? = null,
+        val countdownToEnd: Boolean = false,
+        /** Для урока не сегодня: «ср 09.12». */
+        val dayChip: String? = null,
     ) : WidgetModel
 
     data class Message(
@@ -73,10 +82,24 @@ object WidgetModelBuilder {
             }
         }
 
+        var countdownMs: Long? = null
+        var toEnd = false
+        var dayChip: String? = null
         val target: Pair<String, TimedLesson> = when (val s = NextLessonResolver.resolve(lessons, now)) {
-            is LessonState.Current -> ("NOW · до " + s.lesson.end.format(HM)) to s.lesson
-            is LessonState.Upcoming ->
-                (if (s.today) "NEXT LESSON" else "NEXT LESSON · " + weekdayShort(s.lesson.lesson.date) + " " + s.lesson.lesson.date.format(DM)) to s.lesson
+            is LessonState.Current -> {
+                countdownMs = Duration.between(now, now.toLocalDate().atTime(s.lesson.end)).toMillis().coerceAtLeast(0)
+                toEnd = true
+                ("NOW · до " + s.lesson.end.format(HM)) to s.lesson
+            }
+            is LessonState.Upcoming -> {
+                val d = s.lesson.lesson.date
+                if (s.today) {
+                    countdownMs = Duration.between(now, d.atTime(s.lesson.start)).toMillis().coerceAtLeast(0)
+                } else {
+                    dayChip = weekdayShort(d) + " " + d.format(DM)
+                }
+                (if (s.today) "NEXT LESSON" else "NEXT LESSON · " + weekdayShort(d) + " " + d.format(DM)) to s.lesson
+            }
             LessonState.NoLessons ->
                 return WidgetModel.Message("Уроков нет", "В ближайшие недели занятий не найдено (каникулы?)", footer, banner)
         }
@@ -100,6 +123,11 @@ object WidgetModelBuilder {
             hasHomework = hw != null,
             footer = footer,
             banner = banner,
+            timeRange = "${timed.start.format(HM)} – ${timed.end.format(HM)}",
+            room = timed.lesson.room?.let { "Каб. $it" },
+            countdownMs = countdownMs,
+            countdownToEnd = toEnd,
+            dayChip = dayChip,
         )
     }
 

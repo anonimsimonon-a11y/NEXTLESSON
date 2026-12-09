@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- основание шапки -->
+    <path android:pathData="M37,52.5 L37,63 C37,69.5 71,69.5 71,63 L71,52.5 L54,59.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="54" android:startY="52" android:endX="54" android:endY="70" android:type="linear">
+                <item android:offset="0" android:color="#FF3563C4" />
+                <item android:offset="1" android:color="#FF16295A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- верх шапки -->
+    <path android:pathData="M54,29 L86,42.5 Q88.5,43.5 86,44.5 L54,58 L22,44.5 Q19.5,43.5 22,42.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="54" android:startY="29" android:endX="54" android:endY="58" android:type="linear">
+                <item android:offset="0" android:color="#FFB4CEFF" />
+                <item android:offset="1" android:color="#FF4D84E8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- кисточка -->
+    <path
+        android:pathData="M83,46.5 L83,62"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FF7FA8FF"
+        android:strokeLineCap="round" />
+    <path android:fillColor="#FF7FA8FF" android:pathData="M80.5,62 L85.5,62 L86.5,70 L79.5,70 Z" />
+    <!-- часы -->
+    <path
+        android:fillColor="#FF0D1427"
+        android:pathData="M70,68 m-11,0 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0"
+        android:strokeWidth="2"
+        android:strokeColor="#FF6FA0FF" />
+    <path
+        android:pathData="M70,68 L70,61.5 M70,68 L75,71"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFB4CEFF"
+        android:strokeLineCap="round" />
+</vector>
