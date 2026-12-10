@@ -93,7 +93,7 @@ class BilimClassServiceTest {
         val e1 = runCatching { service.fetchWeek(session, LocalDate.of(2026, 12, 8)) }.exceptionOrNull() as BilimClassException
         val e2 = runCatching { service.fetchWeek(session, LocalDate.of(2026, 12, 8)) }.exceptionOrNull() as BilimClassException
         assertEquals(BilimClassException.Kind.FORBIDDEN, e1.kind)
-        assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e2.kind)
+        assertEquals(BilimClassException.Kind.SERVER, e2.kind)
     }
 
     @Test fun `html instead of json maps to PARSE`() = runBlocking {

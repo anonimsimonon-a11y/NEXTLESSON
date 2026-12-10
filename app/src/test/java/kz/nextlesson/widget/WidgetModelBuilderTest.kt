@@ -33,9 +33,20 @@ class WidgetModelBuilderTest {
         assertNull(c.banner)
     }
 
-    @Test fun `current lesson is labelled NOW with end time`() {
-        val c = card(WidgetModelBuilder.build(true, listOf(math()), okSnap, at(14, 20)))
-        assertEquals("NOW · до 14:45", c.label)
+    @Test fun `during a lesson the next lesson is shown, not the current one`() {
+        val hist = Lesson(mon, 2, "История", id = "h", subjectKey = "hist", homework = null)
+        val c = card(WidgetModelBuilder.build(true, listOf(math(), hist), okSnap, at(14, 20)))
+        assertEquals("NEXT LESSON", c.label)
+        assertEquals("История", c.subject)
+        assertEquals(30 * 60_000L, c.countdownMs)
+        assertTrue(!c.countdownToEnd)
+    }
+
+    @Test fun `during the last lesson of the day the next school day is shown`() {
+        val next = Lesson(tue, 1, "Физика", id = "f", subjectKey = "phys")
+        val c = card(WidgetModelBuilder.build(true, listOf(math(), next), okSnap, at(14, 20)))
+        assertEquals("NEXT LESSON · вт 08.12", c.label)
+        assertEquals("Физика", c.subject)
     }
 
     @Test fun `no homework says ДЗ не задано`() {

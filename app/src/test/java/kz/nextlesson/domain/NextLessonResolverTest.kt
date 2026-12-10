@@ -89,6 +89,31 @@ class NextLessonResolverTest {
         assertEquals(5 * 3600, NextLessonResolver.ZONE.rules.getOffset(java.time.Instant.parse("2026-07-09T00:00:00Z")).totalSeconds)
     }
 
+    @Test fun `resolveNext skips the current lesson`() {
+        val s = NextLessonResolver.resolveNext(day(monday, 7), at(14, 20))
+        assertTrue(s is LessonState.Upcoming)
+        assertEquals(2, numberOf(s))
+        assertTrue((s as LessonState.Upcoming).today)
+    }
+
+    @Test fun `resolveNext at exact lesson start skips that lesson`() {
+        assertEquals(3, numberOf(NextLessonResolver.resolveNext(day(monday, 7), at(14, 50))))
+    }
+
+    @Test fun `resolveNext during the last lesson gives next school day`() {
+        val s = NextLessonResolver.resolveNext(day(monday, 7) + day(tuesday, 7), at(19, 30))
+        assertTrue(s is LessonState.Upcoming)
+        s as LessonState.Upcoming
+        assertTrue(!s.today)
+        assertEquals(tuesday, s.lesson.lesson.date)
+        assertEquals(1, numberOf(s))
+    }
+
+    @Test fun `resolveNext on a break and before the day`() {
+        assertEquals(2, numberOf(NextLessonResolver.resolveNext(day(monday, 7), at(14, 47))))
+        assertEquals(1, numberOf(NextLessonResolver.resolveNext(day(monday, 7), at(13, 30))))
+    }
+
     @Test fun `after 19_55 shows next school day`() {
         val lessons = day(monday, 7) + day(tuesday, 6)
         val s = NextLessonResolver.resolve(lessons, at(19, 56))

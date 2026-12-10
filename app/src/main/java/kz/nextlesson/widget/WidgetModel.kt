@@ -85,7 +85,7 @@ object WidgetModelBuilder {
         var countdownMs: Long? = null
         var toEnd = false
         var dayChip: String? = null
-        val target: Pair<String, TimedLesson> = when (val s = NextLessonResolver.resolve(lessons, now)) {
+        val target: Pair<String, TimedLesson> = when (val s = NextLessonResolver.resolveNext(lessons, now)) {
             is LessonState.Current -> {
                 countdownMs = Duration.between(now, now.toLocalDate().atTime(s.lesson.end)).toMillis().coerceAtLeast(0)
                 toEnd = true
