@@ -233,11 +233,11 @@ private const val BILIM_URL = "https://bilimclass.kz"
 
 /**
  * Нажатие на виджет открывает BilimClass (сайт или приложение, если оно перехватывает ссылку).
- * Если данных нет или нужен вход, открываем NextLesson: там можно войти заново.
+ * Если на виджете нет уроков (нет данных, не выполнен вход), открываем NextLesson, чтобы войти.
+ * Пока уроки показаны, нажатие всегда ведёт в BilimClass, даже при устаревших данных.
  */
 private fun openAction(context: Context, model: WidgetModel): androidx.glance.action.Action {
-    val needsApp = model is WidgetModel.Message ||
-        (model is WidgetModel.LessonCard && model.banner?.startsWith("Требуется вход") == true)
+    val needsApp = model is WidgetModel.Message
     val intent = if (needsApp) {
         Intent(context, MainActivity::class.java)
     } else {
