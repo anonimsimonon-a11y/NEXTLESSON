@@ -229,6 +229,23 @@ private class Dims(val k: Float, private val fontScale: Float) {
     fun dp(x: Float) = (x * k).dp
 }
 
+private const val BILIM_URL = "https://bilimclass.kz"
+
+/**
+ * Нажатие на виджет открывает BilimClass (сайт или приложение, если оно перехватывает ссылку).
+ * Если данных нет или нужен вход, открываем NextLesson: там можно войти заново.
+ */
+private fun openAction(context: Context, model: WidgetModel): androidx.glance.action.Action {
+    val needsApp = model is WidgetModel.Message ||
+        (model is WidgetModel.LessonCard && model.banner?.startsWith("Требуется вход") == true)
+    val intent = if (needsApp) {
+        Intent(context, MainActivity::class.java)
+    } else {
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(BILIM_URL))
+    }
+    return actionStartActivity(intent)
+}
+
 @Composable
 private fun WidgetContent(model: WidgetModel) {
     val context = LocalContext.current
@@ -239,7 +256,7 @@ private fun WidgetContent(model: WidgetModel) {
             .fillMaxSize()
             .background(ImageProvider(R.drawable.widget_bg))
             .padding(horizontal = d.dp(14f), vertical = d.dp(10f))
-            .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
+            .clickable(openAction(context, model)),
     ) {
         when (model) {
             is WidgetModel.LessonCard -> LessonCardContent(model, d)
@@ -423,7 +440,7 @@ private fun Frame(
             .fillMaxSize()
             .background(ImageProvider(bg))
             .padding(horizontal = d.dp(padH), vertical = d.dp(padV))
-            .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
+            .clickable(openAction(context, model)),
     ) {
         when (model) {
             is WidgetModel.LessonCard -> card(model)
