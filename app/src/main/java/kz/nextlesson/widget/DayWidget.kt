@@ -123,6 +123,8 @@ private fun DayContent(model: DayBoardModel) {
                 model.board, d,
                 // ширина под название: весь виджет минус отступы, список справа, зазор и значок книги
                 availDp = size.width.value - d.k * 186f,
+                // кольцо не выше свободного места: высота минус отступы, строка «УРОК», заголовок и зазоры
+                ringLimitDp = minOf(50f * d.k, size.height.value - d.k * 90f),
             )
             is DayBoardModel.Msg -> MessageContent(model.message, d)
         }
@@ -130,7 +132,7 @@ private fun DayContent(model: DayBoardModel) {
 }
 
 @Composable
-private fun BoardContent(b: DayBoard, d: Dims, availDp: Float) {
+private fun BoardContent(b: DayBoard, d: Dims, availDp: Float, ringLimitDp: Float) {
     Row(modifier = GlanceModifier.fillMaxSize()) {
         Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,7 +163,7 @@ private fun BoardContent(b: DayBoard, d: Dims, availDp: Float) {
             }
             Spacer(GlanceModifier.defaultWeight())
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Ring(b, d)
+                Ring(b, d, ringLimitDp)
                 Spacer(GlanceModifier.width(d.dp(10f)))
                 Column {
                     Text("Далее:", style = TextStyle(color = ColorProvider(TextSecondary), fontSize = d.sp(12f)), maxLines = 1)
@@ -225,14 +227,14 @@ internal fun fitSubject(label: String, availDp: Float, maxFs: Float): Pair<Float
 
 /** Кольцо: дуга — доля прошедшего урока, внутри живой таймер (Chronometer) или день недели. */
 @Composable
-private fun Ring(b: DayBoard, d: Dims) {
+private fun Ring(b: DayBoard, d: Dims, maxSizeDp: Float) {
     val context = LocalContext.current
     // Три фиксированных размера кольца: система точно знает его размер, и оно не обрезается.
-    val want = 48f * d.k
     val (layout, sizeDp) = when {
-        want < 50f -> R.layout.widget_ring_s to 46f
-        want < 58f -> R.layout.widget_ring_m to 54f
-        else -> R.layout.widget_ring_l to 62f
+        maxSizeDp >= 62f -> R.layout.widget_ring_l to 62f
+        maxSizeDp >= 54f -> R.layout.widget_ring_m to 54f
+        maxSizeDp >= 46f -> R.layout.widget_ring_s to 46f
+        else -> R.layout.widget_ring_xs to 38f
     }
     val px = (sizeDp * context.resources.displayMetrics.density).toInt().coerceIn(48, 320)
     val views = RemoteViews(context.packageName, layout)

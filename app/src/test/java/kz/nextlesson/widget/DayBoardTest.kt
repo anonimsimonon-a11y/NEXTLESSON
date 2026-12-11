@@ -23,7 +23,7 @@ class DayBoardTest {
     @Test fun `during a lesson it is shown big with ring to its end`() {
         val b = DayBoardBuilder.compute(day(monday, 7), at(14, 20))!!
         assertEquals("УРОК 1", b.topLabel)
-        assertEquals("Предмет 1", b.subject)
+        assertEquals(SubjectAbbr.short("Предмет 1"), b.subject)
         assertEquals(RingKind.TO_END, b.ringKind)
         assertEquals(25 * 60_000L, b.ringMs)
         assertEquals(20f / 45f, b.ringFraction, 0.001f)
@@ -76,6 +76,8 @@ class DayBoardTest {
         assertEquals("Гориз.", SubjectAbbr.short("Горизонты"))
         assertEquals("Физ-ра", SubjectAbbr.short("Физическая культура"))
         assertEquals("Химия", SubjectAbbr.short("Химия"))
+        assertEquals("Рус.лит", SubjectAbbr.short("Русская литература"))
+        assertEquals("Анг.яз", SubjectAbbr.short("Английский язык"))
     }
 }
 

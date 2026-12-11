@@ -79,7 +79,7 @@ object DayBoardBuilder {
             return DayBoard(
                 room = roomOf(current),
                 topLabel = "УРОК ${current.lesson.number}",
-                subject = current.lesson.subject,
+                subject = SubjectAbbr.short(current.lesson.subject),
                 ringKind = RingKind.TO_END,
                 ringMs = left,
                 ringFraction = (1f - left.toFloat() / total).coerceIn(0f, 1f),
@@ -92,7 +92,7 @@ object DayBoardBuilder {
             return DayBoard(
                 room = roomOf(upcoming),
                 topLabel = "СКОРО · УРОК ${upcoming.lesson.number}",
-                subject = upcoming.lesson.subject,
+                subject = SubjectAbbr.short(upcoming.lesson.subject),
                 ringKind = RingKind.TO_START,
                 ringMs = Duration.between(time, upcoming.start).toMillis().coerceAtLeast(0),
                 ringFraction = 0f,
@@ -109,7 +109,7 @@ object DayBoardBuilder {
             return DayBoard(
                 room = roomOf(first),
                 topLabel = "$label · УРОК ${first.lesson.number}",
-                subject = first.lesson.subject,
+                subject = SubjectAbbr.short(first.lesson.subject),
                 ringKind = RingKind.DAY_LABEL,
                 ringMs = 0,
                 ringFraction = 0f,

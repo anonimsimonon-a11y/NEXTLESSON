@@ -15,6 +15,9 @@ object SubjectAbbr {
         SPECIAL[s.lowercase()]?.let { return it }
         if (s.length <= 7) return s
         val words = s.split(" ")
+        if (words.size >= 2 && words.last().lowercase() == "литература") {
+            return words.first().take(3).replaceFirstChar { it.uppercase() } + ".лит"
+        }
         if (words.size >= 2 && words.last().lowercase() == "язык") {
             return words.first().take(3).replaceFirstChar { it.uppercase() } + ".яз"
         }
