@@ -227,6 +227,9 @@ class RefreshCallback : ActionCallback {
  */
 internal class Dims(val k: Float, private val fontScale: Float) {
     fun sp(x: Float) = (x * k / fontScale).sp
+
+    /** Размер шрифта в «абсолютных» dp (уже с учётом масштаба виджета), без влияния системного размера текста. */
+    fun spAbs(x: Float) = (x / fontScale).sp
     fun dp(x: Float) = (x * k).dp
 }
 

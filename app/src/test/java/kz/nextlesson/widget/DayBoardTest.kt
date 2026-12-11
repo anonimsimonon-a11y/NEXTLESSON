@@ -78,3 +78,23 @@ class DayBoardTest {
         assertEquals("Химия", SubjectAbbr.short("Химия"))
     }
 }
+
+class FitSubjectTest {
+    @Test fun `short subject stays on one line and large`() {
+        val (fs, lines) = fitSubject("Химия", 130f, 30f)
+        assertEquals(1, lines)
+        assertEquals(30f, fs, 0.01f)
+    }
+
+    @Test fun `long subject wraps to two lines and every word fits`() {
+        val (fs, lines) = fitSubject("Физическая культура", 130f, 30f)
+        assertEquals(2, lines)
+        assertTrue("longest word must fit the width", 0.62f * fs * "Физическая".length <= 130f + 0.5f)
+        assertTrue("whole text must fit in two lines", 0.62f * fs * "Физическая культура".length <= 130f * 2f)
+    }
+
+    @Test fun `tiny width never gives a font below 12`() {
+        val (fs, _) = fitSubject("Информатика и ИКТ", 40f, 30f)
+        assertTrue(fs >= 12f)
+    }
+}

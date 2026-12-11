@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.os.Build
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
@@ -87,7 +86,7 @@ internal object RingRenderer {
     fun draw(px: Int, fraction: Float, color: Int): Bitmap {
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val stroke = px * 0.11f
+        val stroke = px * 0.09f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = stroke
@@ -120,14 +119,18 @@ private fun DayContent(model: DayBoardModel) {
             .clickable(bilimAction(context, model is DayBoardModel.Msg)),
     ) {
         when (model) {
-            is DayBoardModel.Board -> BoardContent(model.board, d)
+            is DayBoardModel.Board -> BoardContent(
+                model.board, d,
+                // ширина под название: весь виджет минус отступы, список справа, зазор и значок книги
+                availDp = size.width.value - d.k * 186f,
+            )
             is DayBoardModel.Msg -> MessageContent(model.message, d)
         }
     }
 }
 
 @Composable
-private fun BoardContent(b: DayBoard, d: Dims) {
+private fun BoardContent(b: DayBoard, d: Dims, availDp: Float) {
     Row(modifier = GlanceModifier.fillMaxSize()) {
         Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -145,14 +148,15 @@ private fun BoardContent(b: DayBoard, d: Dims) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(ImageProvider(R.drawable.ic_book_red), null, GlanceModifier.size(d.dp(22f)))
                 Spacer(GlanceModifier.width(d.dp(6f)))
+                val (fs, lines) = fitSubject(b.subject, availDp, 27f * d.k)
                 Text(
                     b.subject,
                     style = TextStyle(
                         color = ColorProvider(TextMain),
-                        fontSize = d.sp(if (b.subject.length > 12) 20f else if (b.subject.length > 9) 23f else 27f),
+                        fontSize = d.spAbs(fs),
                         fontWeight = FontWeight.Bold,
                     ),
-                    maxLines = 1,
+                    maxLines = lines,
                 )
             }
             Spacer(GlanceModifier.defaultWeight())
@@ -204,31 +208,54 @@ private fun BoardContent(b: DayBoard, d: Dims) {
     }
 }
 
+/**
+ * Подбирает размер шрифта и число строк (1–2), чтобы название предмета помещалось целиком.
+ * Ширина символа жирного кириллического шрифта оценивается как 0,62 em с запасом.
+ */
+internal fun fitSubject(label: String, availDp: Float, maxFs: Float): Pair<Float, Int> {
+    val cw = 0.62f
+    val len = label.length.coerceAtLeast(1)
+    val one = availDp / (cw * len)
+    if (one >= maxFs * 0.7f) return minOf(maxFs, one) to 1
+    val longest = label.split(' ').maxOf { it.length }.coerceAtLeast(1)
+    val wordFit = availDp / (cw * longest)
+    val two = availDp * 2f * 0.92f / (cw * len)
+    return minOf(maxFs, wordFit, two).coerceAtLeast(12f) to 2
+}
+
 /** Кольцо: дуга — доля прошедшего урока, внутри живой таймер (Chronometer) или день недели. */
 @Composable
 private fun Ring(b: DayBoard, d: Dims) {
     val context = LocalContext.current
-    val fontScale = context.resources.configuration.fontScale.coerceAtLeast(0.5f)
-    val sizeDp = 54f * d.k
-    val px = (sizeDp * context.resources.displayMetrics.density).toInt().coerceIn(64, 320)
-    val views = RemoteViews(context.packageName, R.layout.widget_ring)
-    views.setImageViewBitmap(R.id.ring_image, RingRenderer.draw(px, b.ringFraction, Red.toArgb()))
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        views.setViewLayoutWidth(R.id.ring_image, sizeDp, TypedValue.COMPLEX_UNIT_DIP)
-        views.setViewLayoutHeight(R.id.ring_image, sizeDp, TypedValue.COMPLEX_UNIT_DIP)
+    // Три фиксированных размера кольца: система точно знает его размер, и оно не обрезается.
+    val want = 48f * d.k
+    val (layout, sizeDp) = when {
+        want < 50f -> R.layout.widget_ring_s to 46f
+        want < 58f -> R.layout.widget_ring_m to 54f
+        else -> R.layout.widget_ring_l to 62f
     }
+    val px = (sizeDp * context.resources.displayMetrics.density).toInt().coerceIn(48, 320)
+    val views = RemoteViews(context.packageName, layout)
+    views.setImageViewBitmap(R.id.ring_image, RingRenderer.draw(px, b.ringFraction, Red.toArgb()))
+    val inner = sizeDp * 0.80f
     if (b.ringKind == RingKind.DAY_LABEL) {
         views.setViewVisibility(R.id.ring_chrono, View.GONE)
         views.setViewVisibility(R.id.ring_text, View.VISIBLE)
         views.setTextViewText(R.id.ring_text, b.dayLabel ?: "")
-        views.setTextViewTextSize(R.id.ring_text, TypedValue.COMPLEX_UNIT_SP, 14f * d.k / fontScale)
+        views.setTextViewTextSize(R.id.ring_text, TypedValue.COMPLEX_UNIT_DIP, minOf(16f, inner * 0.4f))
     } else {
         views.setViewVisibility(R.id.ring_text, View.GONE)
         views.setViewVisibility(R.id.ring_chrono, View.VISIBLE)
         views.setChronometerCountDown(R.id.ring_chrono, true)
         views.setChronometer(R.id.ring_chrono, SystemClock.elapsedRealtime() + b.ringMs, null, true)
-        val long = b.ringMs >= 3_600_000L
-        views.setTextViewTextSize(R.id.ring_chrono, TypedValue.COMPLEX_UNIT_SP, (if (long) 9f else 12f) * d.k / fontScale)
+        // Размер цифр подбирается под самую длинную запись («ММ:СС», «Ч:ММ:СС», «ЧЧ:ММ:СС»), чтобы они были внутри кольца.
+        val chars = when {
+            b.ringMs < 3_600_000L -> 5
+            b.ringMs < 36_000_000L -> 7
+            else -> 8
+        }
+        val fs = minOf(15f, inner * 0.92f / (0.6f * chars)).coerceAtLeast(7f)
+        views.setTextViewTextSize(R.id.ring_chrono, TypedValue.COMPLEX_UNIT_DIP, fs)
     }
     AndroidRemoteViews(remoteViews = views)
 }
