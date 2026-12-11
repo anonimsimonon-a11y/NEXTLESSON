@@ -74,6 +74,21 @@ class BilimClassServiceTest {
         assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e2.kind)
     }
 
+    @Test fun `412 on refresh is AUTH_EXPIRED and carries the server message`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(412).setBody("""{"message":"Refresh token is not valid"}"""))
+        val e = runCatching { service.refreshTokens(session.copy(refreshToken = "r")) }.exceptionOrNull() as BilimClassException
+        assertEquals(BilimClassException.Kind.AUTH_EXPIRED, e.kind)
+        assertTrue(e.message!!.contains("412"))
+        assertTrue(e.message!!.contains("Refresh token is not valid"))
+    }
+
+    @Test fun `server message hides long token-like strings`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(412).setBody("""{"message":"bad abcdefghijklmnopqrstuvwxyz0123456789 token"}"""))
+        val e = runCatching { service.refreshTokens(session.copy(refreshToken = "r")) }.exceptionOrNull() as BilimClassException
+        assertTrue(!e.message!!.contains("abcdefghijklmnopqrstuvwxyz"))
+        assertTrue(e.message!!.contains("<long>"))
+    }
+
     @Test fun `refresh response without access_token is rejected`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"success":false}"""))
         val e = runCatching { service.refreshTokens(session.copy(refreshToken = "r")) }.exceptionOrNull() as BilimClassException

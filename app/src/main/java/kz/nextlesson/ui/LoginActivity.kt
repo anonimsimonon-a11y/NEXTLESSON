@@ -141,6 +141,7 @@ class LoginActivity : ComponentActivity() {
             .map { it.trim() }
             .firstOrNull { it.startsWith("r_t=") }
             ?.substringAfter("=")
+            ?.let { if (it.contains('%')) android.net.Uri.decode(it) else it }
             ?.takeIf { it.isNotEmpty() }
     }
 

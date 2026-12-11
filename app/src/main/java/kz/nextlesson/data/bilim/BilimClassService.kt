@@ -129,8 +129,11 @@ class BilimClassService(
         val body = try {
             http.newCall(request).execute().use { resp ->
                 when {
-                    resp.code == 400 || resp.code == 401 || resp.code == 403 || resp.code == 422 ->
-                        throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "Токен обновления отклонён (${resp.code})")
+                    resp.code == 400 || resp.code == 401 || resp.code == 403 || resp.code == 412 || resp.code == 422 ->
+                        throw BilimClassException(
+                            BilimClassException.Kind.AUTH_EXPIRED,
+                            "Токен обновления отклонён (${resp.code}): ${serverMessage(resp)}",
+                        )
                     resp.code == 404 || resp.code == 405 ->
                         throw BilimClassException(BilimClassException.Kind.AUTH_EXPIRED, "Адрес обновления токена не найден (${resp.code}): нужен повторный вход")
                     !resp.isSuccessful ->
@@ -142,6 +145,27 @@ class BilimClassService(
             throw BilimClassException(BilimClassException.Kind.NETWORK, "Нет связи с сервером")
         }
         parseTokens(body)
+    }
+
+    /** Короткое пояснение из ответа сервера об ошибке (поле message/error); длинные токеноподобные строки скрываются. */
+    private fun serverMessage(resp: okhttp3.Response): String {
+        val text = try {
+            resp.body?.string().orEmpty()
+        } catch (e: IOException) {
+            ""
+        }
+        val msg = try {
+            val o = Json.parseToJsonElement(text).jsonObject
+            o["message"].text() ?: o["error"].text() ?: o["detail"].text()
+        } catch (e: Exception) {
+            null
+        }
+        return (msg ?: text)
+            .replace(Regex("[A-Za-z0-9_\\-]{24,}"), "<long>")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(100)
+            .ifEmpty { "без пояснения" }
     }
 
     internal fun parseTokens(body: String): Tokens {
