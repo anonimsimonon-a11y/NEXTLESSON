@@ -16,4 +16,6 @@
     <string name="widget_label_square">NextLesson 2×2</string>
     <string name="widget_label_portrait">NextLesson 2×3</string>
     <string name="widget_label_landscape">NextLesson 3×2</string>
+    <string name="widget_description_day">Идущий урок с таймером, следующий урок и список всех уроков дня</string>
+    <string name="widget_label_day">NextLesson День</string>
 </resources>

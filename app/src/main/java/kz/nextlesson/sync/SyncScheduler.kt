@@ -53,7 +53,11 @@ object SyncScheduler {
         val lessons = SyncRepository(context).lessons()
         val now = NextLessonResolver.nowAlmaty()
         val next = NextBoundary.after(lessons, now)
-        val delayMs = (Duration.between(now, next).toMillis() + 5_000).coerceAtLeast(30_000)
+        var delayMs = (Duration.between(now, next).toMillis() + 5_000).coerceAtLeast(30_000)
+        // Пока идёт урок, перерисовываем каждые ~5 минут: дуга кольца в виджете «День» остаётся актуальной.
+        if (NextLessonResolver.resolve(lessons, now) is kz.nextlesson.domain.LessonState.Current) {
+            delayMs = minOf(delayMs, 5 * 60_000L)
+        }
         val request = OneTimeWorkRequestBuilder<RenderWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .build()

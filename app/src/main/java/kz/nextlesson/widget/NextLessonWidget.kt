@@ -49,10 +49,10 @@ import kz.nextlesson.domain.NextLessonResolver
 import kz.nextlesson.sync.SyncScheduler
 
 private val Accent = Color(0xFF4D91FF)
-private val TextMain = Color(0xFFFFFFFF)
-private val TextSecondary = Color(0xFFA0AABA)
-private val Warning = Color(0xFFFFD166)
-private val Divider = Color(0x33FFFFFF)
+internal val TextMain = Color(0xFFFFFFFF)
+internal val TextSecondary = Color(0xFFA0AABA)
+internal val Warning = Color(0xFFFFD166)
+internal val Divider = Color(0x33FFFFFF)
 
 /** Собирает модель виджета из кэша; используется и виджетом, и главным экраном. */
 object WidgetDataSource {
@@ -115,6 +115,7 @@ suspend fun updateAllWidgets(context: Context) {
     NextLessonSquareWidget().updateAll(context)
     NextLessonPortraitWidget().updateAll(context)
     NextLessonLandscapeWidget().updateAll(context)
+    NextLessonDayWidget().updateAll(context)
 }
 
 /** Стандартный виджет 4×2. */
@@ -224,7 +225,7 @@ class RefreshCallback : ActionCallback {
  * Масштаб по реальной высоте виджета (базовая раскладка рассчитана на 150dp) и независимость шрифтов
  * от системного размера текста: иначе на телефоне с крупным шрифтом содержимое не помещается.
  */
-private class Dims(val k: Float, private val fontScale: Float) {
+internal class Dims(val k: Float, private val fontScale: Float) {
     fun sp(x: Float) = (x * k / fontScale).sp
     fun dp(x: Float) = (x * k).dp
 }
@@ -237,7 +238,10 @@ private const val BILIM_URL = "https://bilimclass.kz"
  * Пока уроки показаны, нажатие всегда ведёт в BilimClass, даже при устаревших данных.
  */
 private fun openAction(context: Context, model: WidgetModel): androidx.glance.action.Action {
-    val needsApp = model is WidgetModel.Message
+    return bilimAction(context, model is WidgetModel.Message)
+}
+
+internal fun bilimAction(context: Context, needsApp: Boolean): androidx.glance.action.Action {
     val intent = if (needsApp) {
         Intent(context, MainActivity::class.java)
     } else {
@@ -376,7 +380,7 @@ private fun ColumnScope.LessonCardContent(m: WidgetModel.LessonCard, d: Dims) {
 }
 
 @Composable
-private fun ColumnScope.MessageContent(m: WidgetModel.Message, d: Dims) {
+internal fun ColumnScope.MessageContent(m: WidgetModel.Message, d: Dims) {
     Header(d) {}
     Spacer(GlanceModifier.height(d.dp(6f)))
     Text(

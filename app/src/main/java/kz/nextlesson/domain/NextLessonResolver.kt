@@ -30,7 +30,7 @@ object NextLessonResolver {
     }
 
     /** Активные (не отменённые) уроки дня, по времени начала. */
-    private fun activeLessons(lessons: List<Lesson>, date: LocalDate): List<TimedLesson> =
+    internal fun activeLessons(lessons: List<Lesson>, date: LocalDate): List<TimedLesson> =
         lessons.asSequence()
             .filter { it.date == date && !it.cancelled }
             .mapNotNull { timed(it) }
